@@ -447,7 +447,7 @@ SPLIT_PAT = re.compile(
     r'|\s+plus\s+'
     r'|\s+also\s+'
     r'|\s+and\s+(?=(?:the |it |they |this |no |not |does |did |will |there |'
-    r'[a-z]+ (is|was|are|were|does|did|has|have|will) )\b)'
+    r'[a-z]+ (?:is|was|are|were|does|did|has|have|will) )\b)'
     r'|\s*,\s*(?=(?:but |plus |also )?(?:the |it |they |no |not |does |did |too |very |there )\b)'
 )
 
@@ -528,7 +528,13 @@ def split_clauses(part):
         if len(p) < 2 or k in seen:
             continue
         seen.add(k)
-        cleaned.append(p)
+        # Keep independent physical properties and a second component failure
+        # even when the second observation has too few words for MIN_WORDS.
+        observations = re.split(
+            r'\s+and\s+(?=(?:one of (?:the |my )?[\w-]+s?\b.{0,35}\b(?:broke|popped|bent|failed))'
+            r'|(?:(?:too |very )?(?:bulky|slippery|sharp|heavy)\b))',
+            p, flags=re.I)
+        cleaned.extend(observations)
     return cleaned
 
 

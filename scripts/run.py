@@ -27,6 +27,7 @@ from engine import (Taxonomy, split_opinions, build_stats, normalize, norm_key,
 import io_excel
 import io_html
 import io_md
+import point_report
 
 
 # ======================================================================
@@ -44,7 +45,7 @@ def read_workbooks(paths):
                 continue
             headers = [str(h).strip() if h is not None else '' for h in rows[0]]
             data = []
-            for r in rows[1:]:
+            for row_number, r in enumerate(rows[1:], 2):
                 if all(c is None or str(c).strip() == '' for c in r):
                     continue
                 d = {}
@@ -52,7 +53,7 @@ def read_workbooks(paths):
                     if not h:
                         continue
                     d[h] = (r[i] if i < len(r) else None)
-                d['_row'] = len(data) + 2
+                d['_row'] = row_number
                 data.append(d)
             out.append(dict(file=os.path.basename(p), path=p, sheet=ws.title,
                             headers=headers, rows=data, _rows=rows))
@@ -225,6 +226,7 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
     cfg = json.load(io.open(cfg_path, encoding='utf-8'))
     tax = Taxonomy(cfg)
 
+    by_source = cfg.get('report_mode') == 'by_source'
     wbs = read_workbooks(cfg['inputs'])
     all_rows = []
     for wb in wbs:
@@ -239,7 +241,7 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
         print('      文本列「%s」 score=%d  %s'
               % (wb['headers'][tc], sc, '; '.join(why[:4])))
         # 明显不是评论数据的表（说明页/元信息/统计表）
-        src0 = pick_source_label(wb)
+        src0 = pick_source_label(wb) if by_source else '买家描述'
         if src0 in ('买家之声退货报告', '买家评论'):
             src = src0
         elif _is_meta_sheet(wb, tc):
@@ -247,16 +249,29 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
             continue
         else:
             src = src0
-        sc_star = pick_star_column(wb)
+        sc_star = pick_star_column(wb) if by_source else None
         print('      来源=%s  星级列=%s  行数=%d'
               % (src, wb['headers'][sc_star] if sc_star is not None else '无',
                  len(wb['rows'])))
-        all_rows.extend(extract_rows(wb, tc, sc_star, src))
+        for row in extract_rows(wb, tc, sc_star, src):
+            row.update(file=wb['file'], sheet=wb['sheet'])
+            all_rows.append(row)
 
     if not all_rows:
         raise SystemExit('没有可用文本行，请检查 text_columns 配置')
 
-    ops = split_opinions(all_rows, tax, '买家之声退货报告')
+    if by_source:
+        ops = split_opinions(all_rows, tax, '买家之声退货报告')
+    else:
+        ops = []
+        for row in all_rows:
+            seen = set()
+            for opinion in split_opinions([row], tax, '买家描述'):
+                key = engine.canon_key(opinion['snippet'])
+                if not opinion.get('platform') and key not in seen:
+                    seen.add(key)
+                    opinion.update(file=row['file'], sheet=row['sheet'], row=row['row'])
+                    ops.append(opinion)
 
     # ---- 翻译 ----
     # 优先用外部译文映射（Agent 翻译产出）；缺失部分用规则翻译补短句
@@ -286,6 +301,20 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
     n_zh = sum(1 for o in ops if o.get('zh'))
     print('  译文覆盖 %d/%d (%.1f%%)，其中规则补齐 %d 条'
           % (n_zh, len(ops), n_zh / max(1, len(ops)) * 100, filled))
+
+    if not by_source:
+        negatives = [o for o in ops if o['sentiment'] == '负面']
+        quality = assess_quality(ops, negatives)
+        if audit:
+            for o in random.Random(42).sample(ops, min(sample, len(ops))):
+                print(o['row'], o['snippet'], '→', o['cat2'], o.get('cat3', ''))
+        for label, value in quality['items']:
+            print(label, value)
+        result = point_report.write(out_dir, title, all_rows, ops)
+        if strict and ops and not quality['passed']:
+            raise SystemExit(3)
+
+        return result
 
     N = len(ops)
     neg = [o for o in ops if o['sentiment'] == '负面']
@@ -352,7 +381,7 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
         if not n:
             continue
         cat1_all.append(dict(
-            name=c1, n=n, pct=round(n / N * 100, 2),
+            name=c1, n=n, pct=round(n / max(1, N) * 100, 2),
             neg=sum(1 for o in ops if o['cat1'] == c1 and o['sentiment'] == '负面'),
             neu=sum(1 for o in ops if o['cat1'] == c1 and o['sentiment'] == '中性'),
             pos=sum(1 for o in ops if o['cat1'] == c1 and o['sentiment'] == '正向')))
@@ -486,18 +515,18 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
         raw_rev=sum(1 for r in all_rows if r['src'] != '买家之声退货报告'),
         date=datetime.now().strftime('%Y-%m-%d'),
         total=N, negN=negN, pos=len(pos), neu=len(neu),
-        neg_pct=round(len(neg) / N * 100, 2),
-        pos_pct=round(len(pos) / N * 100, 2), neu_pct=round(len(neu) / N * 100, 2),
+        neg_pct=round(len(neg) / max(1, N) * 100, 2),
+        pos_pct=round(len(pos) / max(1, N) * 100, 2), neu_pct=round(len(neu) / max(1, N) * 100, 2),
         spec=spec_n,
-        spec_pct=round(spec_n / N * 100, 2),
+        spec_pct=round(spec_n / max(1, N) * 100, 2),
         # 网页模板用的派生字段
         vague=N - spec_n,
-        vague_pct=round((N - spec_n) / N * 100, 2),
+        vague_pct=round((N - spec_n) / max(1, N) * 100, 2),
         ret_op=len(ret_ops), rev_op=len(rev_ops),
-        rev_pct=round(len(rev_ops) / N * 100, 2),
-        ret_pct=round(len(ret_ops) / N * 100, 2),
+        rev_pct=round(len(rev_ops) / max(1, N) * 100, 2),
+        ret_pct=round(len(ret_ops) / max(1, N) * 100, 2),
         doubt=sum(1 for o in ops if o.get('doubt')),
-        doubt_pct=round(sum(1 for o in ops if o.get('doubt')) / N * 100, 2),
+        doubt_pct=round(sum(1 for o in ops if o.get('doubt')) / max(1, N) * 100, 2),
         avg_per_text=round(N / max(1, len(all_rows)), 2),
         dim_count=len(dims),
         mode_count=sum(len(d['modes']) for d in dims),
@@ -518,7 +547,7 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
     xlsx_path = os.path.join(out_dir, '%s_洞察分析.xlsx' % base)
     md_path = os.path.join(out_dir, '%s_分析报告.md' % base)
 
-    io_html.write(html_path, data, os.path.join(HERE, '..', 'templates', 'web'))
+    io_html.write(html_path, data, os.path.join(HERE, "..", "templates", "web"))
     io_excel.write(xlsx_path, data)
     io_md.write(md_path, data)
 
@@ -643,8 +672,13 @@ def export_translation_todo(cfg_path, out_path):
         tc = pick_text_column(wb, cfg)
         if tc is None or _is_meta_sheet(wb, tc):
             continue
-        rows.extend(extract_rows(wb, tc, pick_star_column(wb), pick_source_label(wb)))
+        if cfg.get('report_mode') == 'by_source':
+            rows.extend(extract_rows(wb, tc, pick_star_column(wb), pick_source_label(wb)))
+        else:
+            rows.extend(extract_rows(wb, tc, None, '买家描述'))
     ops = split_opinions(rows, tax, '买家之声退货报告')
+    if cfg.get('report_mode') != 'by_source':
+        ops = [o for o in ops if not o.get('platform')]
     items = [dict(en=o['snippet']) for o in ops]
     items += [dict(en=o['raw']) for o in ops if o['raw'] != o['snippet']]
     from translate import export_todo

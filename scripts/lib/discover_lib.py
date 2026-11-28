@@ -193,7 +193,7 @@ def to_candidates(rows, text_sample):
 FEEDBACK_HEADER_RX = re.compile(
     r'反馈|評論|评论|評價|评价|評测|差评|好评|退货原因|退货理由|退貨原因|'
     r'买家.{0,4}(反馈|留言|评价|评论)|客服.{0,4}(留言|消息)|'
-    r'内容|描述|說明|说明|正文|'
+    r'内容|描述|說明|说明|正文|买家原话|用户原话|客户原话|'
     r'feedback|review|comment|remark|verbatim|response|'
     r'what.{0,6}wrong|why.{0,6}return|customer.{0,6}(comment|say|feedback|note)|'
     r'voice.{0,3}of.{0,3}customer|voc\b|'
@@ -250,7 +250,7 @@ def score_col(headers, rows, idx):
     reasons = []
     h = headers[idx] if idx < len(headers) else ''
     s = _col_stats(rows, idx)
-    if not s['n']:
+    if not s['n'] or not s['fill']:
         return -1, ['空列']
 
     score = 0.0
@@ -343,6 +343,9 @@ def pick_text_col(headers, rows, text_columns=None, path=None, sheet=None,
     scored.sort(key=lambda x: -x[0])
     if not scored or scored[0][0] < 20:
         return None
+    if len(scored) > 1 and scored[0][0] == scored[1][0]:
+        raise ValueError('描述列有多个同分候选，请用 text_columns 指定：%s、%s'
+                         % (scored[0][2], scored[1][2]))
     return scored[0][1]
 
 

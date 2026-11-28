@@ -9,6 +9,19 @@ s = io.open(path, encoding='utf-8').read()
 ext = re.findall(r'<(?:script src|link[^>]*href)="([^"]+)"', s)
 print('外部引用：%s' % (ext if ext else '无'))
 
+if '<body data-report="points">' in s:
+    totals = re.search(r'原始描述 (\d+) 条，提取观点 (\d+) 个', s)
+    groups = re.findall(r'<details><summary>(.*?)</summary><ul>(.*?)</ul></details>', s, re.S)
+    for heading, evidence in groups:
+        count = re.search(r'<b>(\d+) 个观点</b> <small>（(\d+(?:\.\d+)?)%）</small>', heading)
+        if not count or int(count[1]) != evidence.count('<li>') or not 0 <= float(count[2]) <= 100:
+            sys.exit('观点网页校验失败：问题组数量或占比异常')
+    if (ext or not totals or len(groups) != s.count('<details>')
+            or sum(evidence.count('<li>') for _, evidence in groups) != int(totals[2])):
+        sys.exit('观点网页校验失败：外部引用、摘要或明细数量异常')
+    print('描述 %s 条，观点 %s 个，逐点原文数量一致' % totals.groups())
+    sys.exit(0)
+
 # 提取数据
 m = re.search(r'window\.__INSIGHT_DATA__\s*=\s*', s)
 if not m:
