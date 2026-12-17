@@ -103,7 +103,7 @@
   function renderKpi() {
     const k = D.kpi;
     const items = [
-      { label: '原始文本', value: fmt(k.raw_total), foot: `退货 ${fmt(k.raw_ret)} + 评论 ${fmt(k.raw_rev)}`, cls: '' },
+      { label: '原始文本', value: fmt(k.raw_total), foot: D.report_mode === "points" ? "买家自由描述" : `退货 ${fmt(k.raw_ret)} + 评论 ${fmt(k.raw_rev)}`, cls: '' },
       { label: '拆分后独立观点', value: fmt(k.total), foot: `平均 ${k.avg_per_text} 条 / 原文`, cls: '' },
       { label: '负面观点', value: fmt(k.negN), foot: `占全部观点 ${pct(k.neg_pct)}`, cls: 'neg' },
       { label: '中性观点', value: fmt(k.neu), foot: `占全部观点 ${pct(k.neu_pct)}`, cls: 'neu' },
@@ -130,8 +130,10 @@
     $('#s5-total').textContent = fmt(k.total);
     $('#doubt-n').textContent = fmt(k.doubt);
     $('#doubt-pct').textContent = pct(k.doubt_pct);
-    $('#s4-ret').textContent = fmt(k.ret_op);
-    $('#s4-rev').textContent = fmt(k.rev_op);
+    if (D.report_mode !== 'points') {
+      $('#s4-ret').textContent = fmt(k.ret_op);
+      $('#s4-rev').textContent = fmt(k.rev_op);
+    }
   }
 
   /* ==========================================================================
@@ -237,6 +239,7 @@
       colors, labelMin: 12
     });
 
+    if (D.report_mode === "points") return;
     const data2 = [
       { name: '退货报告', n: k.ret_op || 0 },
       { name: '买家评论', n: k.rev_op || 0 }
@@ -812,7 +815,7 @@
   function applyFilters() {
     const q = $('#f-search').value.trim().toLowerCase();
     const sent = $('#f-sent').value;
-    const src = $('#f-src').value;
+    const src = $('#f-src')?.value || '';
     const cat1 = $('#f-cat1').value;
     const onlyDoubt = $('#f-doubt').checked;
 
@@ -851,11 +854,11 @@
           ${snipZh && snipZh !== snipEn ? `<div style="font-size:11px;color:var(--text-mute);font-style:italic;margin-top:2px">${esc(snipEn)}</div>` : ''}
           <div class="raw-full">
             ${rawZh && rawZh !== rawEn ? `<div style="margin-bottom:3px">${esc(rawZh)}</div>` : ''}
-            <div>${esc(rawEn)}</div>
+            <div>${esc(rawEn)}</div>${d.location ? `<small>${esc(d.location)}</small>` : ''}
           </div>
         </td>
         <td><span class="pill ${d.sent === '负面' ? 'neg' : d.sent === '正向' ? 'pos' : 'neu'}">${esc(d.sent)}</span></td>
-        <td><span class="pill src">${esc(d.src === '买家之声退货报告' ? '退货报告' : '买家评论')}</span></td>
+        <td><span class="pill src">${esc(D.report_mode === 'points' ? d.row : (d.src === '买家之声退货报告' ? '退货报告' : '买家评论'))}</span></td>
         <td>${esc(d.c1)}</td>
         <td style="color:var(--text-dim)">${esc(d.c2)}</td>
         <td>${(d.mode || d.c3) ? '<span class="pill" style="background:#e8f0fe;color:#1d4ed8;border:1px solid #c7dbfb;font-size:10.5px">' + esc(d.mode || d.c3) + '</span>' : '<span style="color:var(--text-mute);font-size:11px">—</span>'}</td>
@@ -1141,9 +1144,45 @@
   /* ==========================================================================
      启动
      ========================================================================== */
+  function setupPoints() {
+    document.body.classList.add('unified-points');
+    const k = D.kpi;
+    const set = (selector, value) => { const node = $(selector); if (node) node.textContent = value; };
+    $('#s4').remove();
+    $('nav a[href="#s4"]').remove();
+    set('nav a[href="#s5"]', '四、明细数据');
+    set('nav a[href="#s6"]', '五、业务解读');
+    set('#s5 .num','04'); set('#s6 .num','05');
+    set('header .meta span', '数据源 · 买家反馈正文');
+    set('#m-date',k.date);
+    set('#s1 .card-desc','每条描述可以包含多个独立感受，按观点统计情感分布。');
+    set('#s1 .grid-2 > .card:nth-child(2) .card-title','观点具象度');
+    $('#chart-source').remove(); $('#spec-rate-note').remove();
+    $('#diff-list').closest('.card').remove();
+    $('#f-src').remove(); $('#c2-wall-src').remove();
+    set('#c2-wall-card .card-desc','搜索买家原文片段，核对对应问题。');
+    set('#s5 th:nth-child(4)','源表行');
+    set('#s2-total',fmt(k.total));set('#s2-denom-tag','全部观点 '+fmt(k.total)+' 条');
+    set('#s3-neg',fmt(k.negN));set('#s5-total',fmt(k.total));
+    set('#doubt-n',fmt(k.doubt));set('#doubt-pct',pct(k.doubt_pct));
+    set('#s6 .sec-sub','根据全部自由描述的负面观点统计，优先核对高频的具体表现。');
+    $('#insight-grid').remove();
+    set('#s6-limit','样本仅代表这份反馈文件。自动标签需结合原文复核。');
+    set('#s6 .card-desc','按负面观点数量排序，百分比分母为全部负面观点。');
+    for (const [i,item] of D.neg_top.slice(0,8).entries()) {
+      const row=document.createElement('tr');
+      for(const value of [i+1,item.dim,item.name,pct(item.pct)]) row.appendChild(el('td','',String(value)));
+      $('#action-body').appendChild(row);
+    }
+    set('#s6 table th:nth-child(1)','排名');set('#s6 table th:nth-child(2)','部件');set('#s6 table th:nth-child(3)','具体表现');
+    set('#s6 .card-title','高频具体问题');
+    set('footer .wrap','买家描述 '+fmt(k.raw_total)+' 条 · 独立观点 '+fmt(k.total)+' 个 · '+k.date);
+  }
+
   function init(data) {
     D = data;
 
+    if (D.report_mode === "points") setupPoints();
     renderKpi();
     renderSentiment();
     renderSpecific();
@@ -1152,21 +1191,20 @@
     renderTableCat2();
     renderSunburst();
     renderPainList();
-    renderGrouped();
-    renderDiff();
+    if (D.report_mode !== "points") renderGrouped();
+    if (D.report_mode !== "points") renderDiff();
     fillCat1Select();
     applyFilters();
-    renderUniqueSignals();
+    if (D.report_mode !== "points") renderUniqueSignals();
     renderL3Summary();
     renderDrill();
-    renderInsights();
-    renderActions();
+    if (D.report_mode !== "points") { renderInsights(); renderActions(); }
     initNav();
 
     // 筛选事件
     ['#f-search', '#f-sent', '#f-src', '#f-cat1', '#f-doubt'].forEach(s => {
       const n = $(s);
-      n.addEventListener(s === '#f-search' ? 'input' : 'change', applyFilters);
+      n?.addEventListener(s === '#f-search' ? 'input' : 'change', applyFilters);
     });
 
     const boot = $('#boot');

@@ -9,7 +9,9 @@ from openpyxl.styles import Font, PatternFill, Alignment
 from openpyxl.utils import get_column_letter
 
 
-def write(directory, title, rows, ops):
+def write(directory, title, rows, ops, html_options=None):
+    ops = [o for o in ops if o['sentiment'] == '负面']
+    row_counts = Counter((o['file'], o['sheet'], o['row']) for o in ops)
     groups = defaultdict(list)
     for op in ops:
         label = op.get('cat3') or op['cat2']
@@ -48,11 +50,9 @@ def write(directory, title, rows, ops):
     for cell in book.worksheets[0]['F'][1:]:
         cell.number_format='0.00%'
     book.save(base/(prefix+'_洞察分析.xlsx'))
-    note = f"原始描述 {len(rows)} 条，提取观点 {len(ops)} 个，其中负面 {counts['负面']} 个、正向 {counts['正向']} 个、中性 {counts['中性']} 个。"
-    sections = []
+    note = f"原始描述 {len(rows)} 条，其中 {len(row_counts)} 条提到差评点，共提取 {len(ops)} 个负面观点。"
     lines = ['# '+title, '', note, '', '每个独立观点计一次。下表占比的分母为同情感的全部观点。']
-    for sentiment in ('负面','正向','中性'):
-        categories = defaultdict(list)
+    for sentiment in ('负面',):
         lines.extend(['', '## '+sentiment+'观点', ''])
         for (sent, cat, sub, label), items in ordered:
             if sent != sentiment:
@@ -63,18 +63,8 @@ def write(directory, title, rows, ops):
             if heading == '未指明（原文无具体落点）':
                 heading = '待核对（自动分类未匹配）'
             lines.append(f'- {cat} / {heading}：{n} 个（{pct}）。例：{items[0]["snippet"]}')
-            evidence = []
-            for o in items:
-                loc = f'{o["file"]} · {o["sheet"]} · 第 {o["row"]} 行'
-                evidence.append('<li>'+escape(loc)+'<br>'+escape(o['snippet'])+
-                                ('<br>'+escape(o['raw']) if o['raw'] != o['snippet'] else '')+'</li>')
-            block = '<details><summary>'+escape(heading)+f'　<b>{n} 个观点</b> <small>（{pct}）</small></summary><ul>'+''.join(evidence)+'</ul></details>'
-            categories[cat].append((n, block))
-        for cat, entries in categories.items():
-            sections.append(f'<h2>{escape(cat)} · {sentiment} {sum(n for n, _ in entries)} 个观点</h2>')
-            sections.extend(block for _, block in entries)
-    template = (Path(__file__).resolve().parents[2]/'templates/web/points.html').read_text(encoding='utf8')
-    page = template.replace('<!--TITLE-->',escape(title)).replace('<!--NOTE-->',note).replace('<!--GROUPS-->',''.join(sections))
+    from point_html import render
+    page = render(title, rows, ops, **(html_options or {}))
     (base/(prefix+'_可视化.html')).write_text(page,encoding='utf8')
     (base/(prefix+'_分析报告.md')).write_text('\n'.join(lines),encoding='utf8')
     return dict(raw_total=len(rows), total=len(ops), counts=dict(counts), detail=ops)

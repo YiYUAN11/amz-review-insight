@@ -283,7 +283,7 @@
     const isRev = q.src === '买家评论';
     const zh = (q.zh || '').trim();
     const en = (q.t || '').trim();
-    const tag = '<span class="qs ' + (isRev ? 'rev' : 'ret') + '">' +
+    const tag = D.report_mode === 'points' ? '' : '<span class="qs ' + (isRev ? 'rev' : 'ret') + '">' +
       (isRev ? '评论' : '退货') + '</span>';
     if (zh && zh !== en) {
       return '<div class="c2-quote">' +

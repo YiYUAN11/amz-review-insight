@@ -379,3 +379,9 @@ footer .wrap { display: flex; flex-wrap: wrap; gap: 6px 22px; }
   .kpi .value { font-size: 22px; }
   .snip { max-width: none; }
 }
+
+.unified-points .c2-head .stats span:nth-child(3),
+.unified-points .c2-head .stats span:nth-child(4),
+.unified-points .c2-sub-src span:nth-child(-n+2),
+.unified-points .src-split span:nth-child(-n+2),
+.unified-points .qs:empty {display:none}

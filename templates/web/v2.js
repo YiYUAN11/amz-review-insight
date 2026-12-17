@@ -114,7 +114,7 @@
               '<div style="font-size:11px;color:var(--text-mute);font-style:italic;margin-top:2px">' + esc(en) + '</div>'
             : esc(en || zh)) +
           '<span class="qs' + (q.src === '买家评论' ? ' rev' : '') + '">' +
-          (q.src === '买家评论' ? '评论' : '退货报告') + '</span></div>';
+          (D.report_mode === 'points' ? '' : (q.src === '买家评论' ? '评论' : '退货报告')) + '</span></div>';
       }).join('');
 
       blk.innerHTML =
@@ -211,7 +211,7 @@
     setTxt('kpi-dim-c2', fmt(k.dim_count));
     setTxt('kpi-plat-c2', fmt(k.platform_cnt));
 
-    curDim = D.dims.find(d => d.dim !== '平台理由').dim;
+    curDim = D.dims.find(d => d.dim !== '平台理由')?.dim;
     renderDimGrid();
     renderModePanel();
     renderEvidenceWall();

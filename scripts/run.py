@@ -287,6 +287,11 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
         print('  载入外部译文 %d 条（来自 %s）' % (len(zh_map), os.path.basename(zh_file)))
     from translate import apply_mapping, rule_translate
     apply_mapping(ops, zh_map)
+    if not by_source:
+        ops = [o for o in ops if o['sentiment'] == '负面']
+        for o in ops:
+            o['zh'] = zh_map.get(o['snippet'], '')
+            o['raw_zh'] = zh_map.get(o['raw'], '')
     # 未覆盖的短句用规则翻译补上
     filled = 0
     for o in ops:
@@ -310,7 +315,15 @@ def run(cfg_path, out_dir, title, audit=False, sample=60, zh_file=None, strict=F
                 print(o['row'], o['snippet'], '→', o['cat2'], o.get('cat3', ''))
         for label, value in quality['items']:
             print(label, value)
-        result = point_report.write(out_dir, title, all_rows, ops)
+        if strict:
+            for o in ops:
+                for source, translation in [('snippet', 'zh'), ('raw', 'raw_zh')]:
+                    text = o[source]
+                    if not o.get(translation) and re.search(r'[一-鿿]', text) and not re.search(r'[A-Za-z]', text):
+                        o[translation] = text
+                    if not re.search(r'[一-鿿]', o.get(translation) or ''):
+                        raise SystemExit(f'缺少中文译文：{o["file"]} / {o["sheet"]} / 第 {o["row"]} 行：{text}')
+        result = point_report.write(out_dir, title, all_rows, ops, cfg.get("html_report"))
         if strict and ops and not quality['passed']:
             raise SystemExit(3)
 
@@ -627,7 +640,7 @@ def assess_quality(ops, neg):
 
     # 部件/模式识别率：只在**非平台理由**的观点上统计
     # （平台理由本就是固定选项，没有部件与模式，用它做分母会失真）
-    free_neg = [o for o in neg if not o.get('platform')]
+    free_neg = [o for o in neg if not o.get('platform') and o['sentiment'] == '负面']
     freeN = len(free_neg) or 1
 
     with_part = sum(1 for o in free_neg if o.get('part'))
