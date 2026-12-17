@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<title>__TITLE__</title>
+<style>
+:root { --line:#e8eaf0; --muted:#7a8199; --blue:#3b82f6; --ink:#1f2430; }
+* { box-sizing:border-box; }
+body { margin:0; padding:28px 20px 60px; background:#f4f6fa; color:var(--ink);
+       font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
+.wrap { max-width:900px; margin:0 auto; }
+h1 { font-size:20px; margin:0 0 4px; }
+.meta { color:var(--muted); font-size:12.5px; margin-bottom:20px; }
+.card { background:#fff; border:1px solid var(--line); border-radius:12px;
+        padding:18px 22px; margin-bottom:18px; box-shadow:0 1px 3px rgba(20,30,60,.05); }
+.card h2 { font-size:15.5px; margin:0 0 4px; }
+.muted { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+table { width:100%; border-collapse:collapse; }
+th { text-align:left; font-weight:500; color:var(--muted); font-size:12.5px;
+     border-bottom:1px solid var(--line); padding:6px 8px; }
+td { padding:7px 8px; border-bottom:1px solid #f0f2f7; }
+tr:last-child td { border-bottom:none; }
+td.num { width:64px; text-align:right; font-variant-numeric:tabular-nums; }
+td.pct { width:72px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
+td.cat { color:var(--muted); width:130px; }
+.track { display:inline-block; width:180px; height:8px; background:#eef1f7;
+         border-radius:4px; overflow:hidden; vertical-align:middle; }
+.track i { display:block; height:100%; background:linear-gradient(90deg,#60a5fa,#3b82f6);
+           border-radius:4px; }
+.foot { color:var(--muted); font-size:12px; margin-top:8px; }
+tr.pt-row { cursor:pointer; }
+tr.pt-row:hover td { background:#f6f9ff; }
+td.exp { width:36px; text-align:center; color:var(--muted); font-size:11px;
+         transition:transform .15s; }
+tr.open td.exp { transform:rotate(90deg); }
+tr.detail td { background:#fafbfe; padding:0; border-bottom:1px solid #f0f2f7; }
+tr.detail .evs { padding:10px 14px 12px 28px; display:none; }
+tr.detail.open .evs { display:block; }
+.ev { position:relative; padding:7px 46px 7px 0; border-bottom:1px dashed #e4e8f2; }
+.ev:last-child { border-bottom:none; }
+.ev-en { color:var(--ink); font-size:13px; }
+.ev-zh { color:var(--muted); font-size:12.5px; margin-top:1px; }
+.ev-n { position:absolute; right:0; top:7px; color:var(--muted);
+        font-size:11px; font-variant-numeric:tabular-nums; }
+@media (prefers-color-scheme: dark) {
+  :root { --line:#2a3040; --muted:#8b93a7; --ink:#e6e9f0; }
+  body { background:#141821; }
+  .card { background:#1c2230; border-color:var(--line); }
+  td { border-bottom-color:#252c3d; }
+  tr.pt-row:hover td { background:#232b3d; }
+  tr.detail td { background:#1a2030; }
+  .track { background:#2a3040; }
+  .ev { border-bottom-color:#2a3040; }
+}
+</style>
+<script>
+function tg(id, tr) {
+  var d = document.getElementById(id);
+  var open = d.classList.toggle('open');
+  tr.classList.toggle('open', open);
+  tr.querySelector('.exp').textContent = open ? '▼' : '▶';
+}
+</script>
+</head><body><div class="wrap">
+<h1>__TITLE__</h1>
+<div class="meta">__META__</div>
+
+<section class="card"><h2>客诉大类</h2>
+<p class="muted">__CAT_NOTE__</p>
+<table><tr><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>
+__CAT_ROWS__</table>
+<div class="foot">分母为全部 __N__ 行售后明细（__TYPE_BREAKDOWN__）。</div></section>
+
+<section class="card"><h2>主要客诉点（逐条通读 __UNIQUE_NOTES__ 条留言人工提取）</h2>
+<p class="muted">__PT_NOTE__</p>
+<table><tr><th>客诉点</th><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th><th></th></tr>
+__PT_ROWS__</table>
+<div class="foot">有 __NO_POINT__ 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表。</div></section>
+
+<section class="card"><h2>平台退货理由（买家选择的固定选项）</h2>
+<p class="muted">来自亚马逊退货原因代码，按标准选项归并。</p>
+<table><tr><th>平台理由</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>
+__PLAT_ROWS__</table></section>
+
+</div></body></html>
