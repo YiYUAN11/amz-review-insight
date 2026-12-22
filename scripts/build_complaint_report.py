@@ -206,9 +206,10 @@ def main():
         key = (row['order'], row['date'])
         row_pts_map[key] = pts
         for p in pts:
-            point_rows[p].add(key)
+            pk = (p[0], p[1])  # 按 (观点名, 大类) 聚合，原文引用片段不影响点的归并
+            point_rows[pk].add(key)
             if row['note']:
-                point_evidence[p][row['note']] += 1
+                point_evidence[pk][row['note']] += 1
         detail.append(row)
 
     cat_table = sorted([(c, n, n / N) for c, n in cat_counter.items()], key=lambda t: -t[1])
@@ -216,7 +217,7 @@ def main():
         [(p, p[0], p[1], len(rs), len(rs) / N) for p, rs in point_rows.items()],
         key=lambda t: -t[3])
     no_point = sum(1 for pts in row_pts_map.values() if not pts)
-    n_uncat = sum(1 for (name, cat, _q) in point_rows if cat == NO_CAT)
+    n_uncat = sum(1 for (name, cat) in point_rows if cat == NO_CAT)
     if n_uncat:
         print(f'!! {n_uncat} 个观点未按"大类|观点名"格式书写，已归入[{NO_CAT}]')
 
