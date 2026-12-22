@@ -21,7 +21,7 @@
 观点名格式：`大类|观点名`（观点名自由命名，颗粒度 = 部位 + 症状）。
 不写大类的裸观点名会归入"未标注大类"。
 """
-import argparse, json, os, sys
+import argparse, json, os, re, sys
 from collections import Counter, defaultdict
 from openpyxl import Workbook, load_workbook
 
@@ -80,6 +80,9 @@ def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_
     h_type = col(type_col, ['售后类型', 'type'])
     h_order = col(order_col, ['订单号', 'amazonorderid', 'orderid'])
     h_date = col(date_col, ['售后时间', '退货日期', '售后日期', 'date'])
+    h_asin = col('asin', ['asins', '子asin'])
+    h_model = col('型号', ['model', '机型', '适配型号'])
+    h_color = col('颜色', ['color', 'color_name', '颜色名'])
     missing = [n for n, h in [('留言', h_note)] if h is None]
     if missing:
         raise SystemExit(f'语料缺少必需列: {missing}；实际表头: {hdr}')
@@ -93,8 +96,56 @@ def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_
             'type': str(r[hdr.index(h_type)] or '').strip() if h_type else '',
             'reason': str(r[hdr.index(h_reason)] or '').strip() if h_reason else '',
             'note': str(r[hdr.index(h_note)] or '').strip(),
+            'asin': str(r[hdr.index(h_asin)] or '').strip() if h_asin else '',
+            'model': str(r[hdr.index(h_model)] or '').strip() if h_model else '',
+            'color': str(r[hdr.index(h_color)] or '').strip() if h_color else '',
         })
     return data
+
+
+def _split_variant(v):
+    """'黑色 · IPH18Fold' → ('黑色','IPH18Fold')"""
+    parts = [x.strip() for x in re.split(r'[·・|]', v or '')]
+    parts = [p for p in parts if p]
+    if len(parts) >= 2:
+        return parts[0], ' '.join(parts[1:])
+    return '', (parts[0] if parts else '')
+
+
+def load_meta(meta_path):
+    """读取型号/颜色映射与退货趋势元数据（monitor.json variants + monitor-run 合并导出）。
+
+    支持两种输入：
+      1) meta json：{"variants": {asin: "黑色 · IPH18Fold"}, "run": {"dates": [...], "items": [{"asin","color","daily","avgRate"}]}}
+      2) monitor-run json 本身（仅趋势，无 variants；颜色取 run.items[].color）
+    """
+    raw = json.loads(io_open(meta_path, 'r', encoding='utf-8').read())
+    variants, run = {}, {}
+    if 'variants' in raw or 'run' in raw:
+        variants = raw.get('variants') or {}
+        run = raw.get('run') or {}
+    elif 'tags' in raw and 'dates' in raw:
+        run = raw
+    else:
+        raise SystemExit(f'meta 文件格式无法识别: {meta_path}')
+    items = run.get('items')
+    if items is None and isinstance(run.get('tags'), dict):
+        items = [it for arr in run['tags'].values() for it in arr]
+    items = items or []
+    for it in items:
+        a = it.get('asin')
+        if a and not variants.get(a) and it.get('color'):
+            variants[a] = it['color']
+    out_items = []
+    for it in items:
+        a = it.get('asin')
+        v = variants.get(a, '') or it.get('color', '')
+        c, m = _split_variant(v)
+        out_items.append({'asin': a, 'color': c, 'model': m,
+                          'daily': it.get('daily') or [], 'rate': it.get('avgRate') or 0})
+    return {'variants': variants,
+            'run': {'dates': run.get('dates') or [], 'items': out_items,
+                    'window': run.get('window', ''), 'days': run.get('days', 0)}}
 
 
 def export_annotations(data, out_path):
@@ -129,6 +180,7 @@ def main():
     ap.add_argument('--date-col', default='售后时间')
     ap.add_argument('--type-filter', default='退货,换货', help='纳入分析的售后类型，逗号分隔；留空=不过滤')
     ap.add_argument('--min-point-rows', type=int, default=2, help='客诉点进 HTML 表格的最小行数')
+    ap.add_argument('--meta', help='可选：型号/颜色映射与退货趋势元数据 json（含 variants + run）；语料无 型号/颜色 列时从 ASIN 映射；趋势图数据来自 monitor-run')
     args = ap.parse_args()
 
     data = read_corpus(args.corpus, args.note_col, args.reason_col, args.type_col,
@@ -160,20 +212,6 @@ def main():
 
     note_counter = Counter(d['note'] for d in data if d['note'])
 
-    def highlight_quote(en, name):
-        """在英文原文中高亮该点标注的原文引用片段（大小写不敏感，首次出现处）"""
-        a = note_ann.get(en)
-        if not a:
-            return en
-        for raw in a['pts']:
-            pn, _, quote = parse_pt(raw)
-            if pn == name and quote:
-                idx = en.lower().find(quote.lower())
-                if idx >= 0:
-                    return (en[:idx] + '<mark>' + en[idx:idx + len(quote)] + '</mark>'
-                            + en[idx + len(quote):])
-                return en + f' <mark>→ {quote}</mark>'
-        return en
     covered = sum(1 for n in note_counter if n in note_ann)
     print(f'标注覆盖: {covered}/{len(note_counter)} 条唯一留言')
     if covered < len(note_counter):
@@ -181,13 +219,19 @@ def main():
         print('!! 未标注留言示例:', [n[:60] for n in unann])
         raise SystemExit('存在未标注留言——必须通读全部留言后再生成报告')
 
+    # ---------- 型号 / 颜色映射（来自 meta 的 variants，按 ASIN 自动回填） ----------
+    meta = None
+    variant_map = {}
+    if args.meta:
+        meta = load_meta(args.meta)
+        variant_map = meta['variants']
+
     # ---------- 逐行分类 ----------
     type_breakdown = ' + '.join(f'{t} {sum(1 for d in data if d["type"]==t)} 行'
                                 for t in dict.fromkeys(d['type'] for d in data) if t)
     cat_counter = Counter()
     point_rows = defaultdict(set)
     point_evidence = defaultdict(lambda: defaultdict(int))
-    row_pts_map = {}
     detail = []
     for row in data:
         a = note_ann.get(row['note'])
@@ -202,12 +246,16 @@ def main():
             cat = REASON_MAP.get(row['reason'], '订单/主观')
         row['cat'] = cat
         row['zh'] = a['zh'] if a else ''
+        row['pts'] = pts  # 逐行保存观点，避免 (订单,日期) 重复键互相覆盖
+        v = variant_map.get(row['asin'] or '', '')
+        vc, vm = _split_variant(v)
+        row['model'] = row['model'] or vm
+        row['color'] = row['color'] or vc
         cat_counter[cat] += 1
-        key = (row['order'], row['date'])
-        row_pts_map[key] = pts
+        row_key = (row['order'], row['date'], row['note'], row['reason'])
         for p in pts:
             pk = (p[0], p[1])  # 按 (观点名, 大类) 聚合，原文引用片段不影响点的归并
-            point_rows[pk].add(key)
+            point_rows[pk].add(row_key)
             if row['note']:
                 point_evidence[pk][row['note']] += 1
         detail.append(row)
@@ -216,7 +264,7 @@ def main():
     point_table = sorted(
         [(p, p[0], p[1], len(rs), len(rs) / N) for p, rs in point_rows.items()],
         key=lambda t: -t[3])
-    no_point = sum(1 for pts in row_pts_map.values() if not pts)
+    no_point = sum(1 for r in detail if not (r.get('pts') or []))
     n_uncat = sum(1 for (name, cat) in point_rows if cat == NO_CAT)
     if n_uncat:
         print(f'!! {n_uncat} 个观点未按"大类|观点名"格式书写，已归入[{NO_CAT}]')
@@ -229,47 +277,39 @@ def main():
         print(f'{name} [{c1}]: {n} 行 ({pct:.1%})')
     print('无具体观点的行:', no_point)
 
-    # ---------- 渲染 ----------
-    def bar(p):
-        return f'<span class="track"><i style="width:{p:.1%}"></i></span>'
-
-    cat_rows = ''.join(
-        f'<tr><td>{c}</td><td class="num">{n}</td><td class="pct">{p:.1%}</td><td>{bar(p)}</td></tr>'
-        for c, n, p in cat_table)
-
-    pt_rows = ''
-    for pi, (p, name, c1, n, pct) in enumerate([t for t in point_table if t[3] >= args.min_point_rows]):
-        entries = sorted(point_evidence[p].items(), key=lambda kv: -kv[1])
-        items = ''
-        for en, cnt in entries:
-            ann = note_ann[en]
-            all_pts = [parse_pt(q) for q in ann['pts']]
-            badges = ''.join(
-                f'<span class="pt-badge{" cur" if pn == name else ""}">{pn}</span>'
-                for pn, _, _ in dict.fromkeys(all_pts))
-            hl = highlight_quote(en, name)
-            items += (
-                f'<div class="ev"><div class="ev-pts">{badges}</div>'
-                f'<div class="ev-en">{hl}</div><div class="ev-zh">{ann["zh"]}</div>'
-                + (f'<div class="ev-n">×{cnt}</div>' if cnt > 1 else '') + '</div>')
-        pt_rows += (
-            f'<tr class="pt-row" onclick="tg(\'d{pi}\',this)">'
-            f'<td>{name}</td><td class="cat">{c1}</td><td class="num">{n}</td>'
-            f'<td class="pct">{pct:.1%}</td><td>{bar(pct)}</td><td class="exp">▶</td></tr>'
-            f'<tr class="detail" id="d{pi}"><td colspan="6"><div class="evs">{items}</div></td></tr>')
-
-    plat_counter = Counter()
-    for r in detail:
-        rs = r['reason']
-        if rs.startswith('Damaged due to DC/FC'):
-            plat_counter['到货已破损'] += 1
-        else:
-            plat_counter[PLAT_LABEL.get(rs, '其他/未归类')] += 1
-    plat_rows = ''.join(
-        f'<tr><td>{k}</td><td class="num">{v}</td><td class="pct">{v/N:.1%}</td><td>{bar(v/N)}</td></tr>'
-        for k, v in plat_counter.most_common())
-
+    # ---------- 渲染（模板内嵌 JSON，前端按 型号/颜色 筛选联动渲染） ----------
     tpl = io_open(TEMPLATE, 'r', encoding='utf-8').read()
+    models = sorted({r['model'] for r in detail if r['model']})
+    colors = sorted({r['color'] for r in detail if r['color']})
+
+    data_rows = []
+    for r in detail:
+        pts = [list(p) for p in dict.fromkeys(r.get('pts') or [])]
+        data_rows.append({
+            'asin': r['asin'], 'm': r['model'], 'c': r['color'], 'd': r['date'],
+            'cat': r['cat'], 'rsn': r['reason'], 'o': r['order'],
+            'note': r['note'], 'pts': pts,
+        })
+    used_notes = {r['note'] for r in detail if r['note']}
+    ann_out = {}
+    for n in used_notes:
+        a = note_ann.get(n)
+        if a:
+            ann_out[n] = {'zh': a['zh'], 'pts': list(a['pts'])}
+    trend = {'dates': [], 'items': []}
+    overall_rate = None
+    if meta:
+        run = meta['run']
+        trend['dates'] = run.get('dates') or []
+        trend['items'] = run.get('items') or []
+        rates = [it.get('rate') or 0 for it in trend['items'] if it.get('rate')]
+        if rates:
+            overall_rate = sum(rates) / len(rates)
+    payload = {'rows': data_rows, 'ann': ann_out, 'trend': trend,
+               'minPointRows': args.min_point_rows, 'overallRate': overall_rate}
+    data_json = json.dumps(payload, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/')
+
+    period_end = max((r['date'] for r in detail if r['date']), default='')
     meta_parts = [args.product, args.source, f'统计区间 {args.period}' if args.period else '',
                   type_breakdown + f'，共 {N} 行', '分类方式：识别买家退货留言提取差评点']
     html = (tpl.replace('__TITLE__', args.title)
@@ -277,15 +317,13 @@ def main():
                .replace('__CAT_NOTE__',
                         '留言含具体观点的行按观点归属大类（多条观点取优先级最高者）；'
                         '无留言或无具体观点的行按平台退货原因归类。按占比降序。')
-               .replace('__CAT_ROWS__', cat_rows)
+               .replace('__N_MODELS__', str(len(models)))
+               .replace('__N_COLORS__', str(len(colors)))
                .replace('__N__', str(N))
                .replace('__TYPE_BREAKDOWN__', type_breakdown or f'共 {N} 行')
                .replace('__UNIQUE_NOTES__', str(len(note_counter)))
-               .replace('__PT_NOTE__', '一条留言可提取多个观点，按行数排序；'
-                        '<b>点击任意客诉点展开该点的买家留言原文与中文翻译</b>。')
-               .replace('__PT_ROWS__', pt_rows)
-               .replace('__NO_POINT__', str(no_point))
-               .replace('__PLAT_ROWS__', plat_rows))
+               .replace('__PERIOD_END__', period_end)
+               .replace('__DATA_JSON__', data_json))
     os.makedirs(args.out_dir, exist_ok=True)
     html_path = os.path.join(args.out_dir, f'{args.title}.html')
     io_open(html_path, 'w', encoding='utf-8').write(html)
@@ -303,12 +341,12 @@ def main():
     for p, name, c1, n, pct in point_table:
         o2.append([name, c1, n, pct])
     o3 = out.create_sheet('行级明细')
-    o3.append(['订单号', '售后日期', '售后类型', '平台退货原因', '客诉大类', '提取的观点', '原文依据', '买家留言原文', '留言翻译'])
+    o3.append(['订单号', '售后日期', '售后类型', '型号', '颜色', '平台退货原因', '客诉大类', '提取的观点', '原文依据', '买家留言原文', '留言翻译'])
     for r in detail:
-        rpts = dict.fromkeys(row_pts_map[(r['order'], r['date'])])
+        rpts = dict.fromkeys(r.get('pts') or [])
         pts = '；'.join(p[0] for p in rpts)
         quotes = '；'.join(p[2] for p in rpts if p[2])
-        o3.append([r['order'], r['date'], r['type'], r['reason'], r['cat'], pts, quotes, r['note'], r['zh']])
+        o3.append([r['order'], r['date'], r['type'], r['model'], r['color'], r['reason'], r['cat'], pts, quotes, r['note'], r['zh']])
     xlsx_path = os.path.join(args.out_dir, f'{args.title}_明细.xlsx')
     out.save(xlsx_path)
     print('xlsx saved:', xlsx_path)

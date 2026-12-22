@@ -1,88 +1,702 @@
 <!DOCTYPE html>
 <html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
 <style>
-:root { --line:#e8eaf0; --muted:#7a8199; --blue:#3b82f6; --ink:#1f2430; }
+:root {
+  --bg:#f2f5fb; --card:#ffffff; --line:#e6e9f2; --line2:#f0f2f8;
+  --ink:#1c2333; --muted:#778097; --soft:#a7aec0;
+  --blue:#2f6fed; --blue2:#6ea8ff; --blue-soft:#eaf1ff;
+  --amber:#f59e0b; --amber-soft:#fff6e0;
+  --green:#0e9f6e; --red:#e5484d;
+  --shadow:0 1px 2px rgba(20,30,60,.04),0 6px 24px rgba(20,30,60,.06);
+  --radius:14px;
+}
 * { box-sizing:border-box; }
-body { margin:0; padding:28px 20px 60px; background:#f4f6fa; color:var(--ink);
-       font:14px/1.6 "PingFang SC","Microsoft YaHei",system-ui,sans-serif; }
-.wrap { max-width:900px; margin:0 auto; }
-h1 { font-size:20px; margin:0 0 4px; }
-.meta { color:var(--muted); font-size:12.5px; margin-bottom:20px; }
-.card { background:#fff; border:1px solid var(--line); border-radius:12px;
-        padding:18px 22px; margin-bottom:18px; box-shadow:0 1px 3px rgba(20,30,60,.05); }
-.card h2 { font-size:15.5px; margin:0 0 4px; }
+html { scroll-behavior:smooth; }
+body { margin:0; padding:0 0 60px; background:var(--bg); color:var(--ink);
+       font:14px/1.65 "PingFang SC","Microsoft YaHei","HarmonyOS Sans SC",system-ui,sans-serif;
+       -webkit-font-smoothing:antialiased; }
+.wrap { max-width:1080px; margin:0 auto; padding:0 18px; }
+
+/* ---------- hero ---------- */
+.hero { background:linear-gradient(135deg,#16224a 0%,#22407e 52%,#2f6fed 100%);
+        color:#fff; padding:30px 0 66px; position:relative; overflow:hidden; }
+.hero::after { content:""; position:absolute; right:-140px; top:-180px; width:520px; height:520px;
+        background:radial-gradient(circle,rgba(255,255,255,.16),transparent 65%); border-radius:50%; }
+.hero .wrap { position:relative; z-index:1; }
+.hero .eyebrow { font-size:12px; letter-spacing:.14em; opacity:.72; text-transform:uppercase; margin-bottom:8px; }
+.hero h1 { font-size:24px; line-height:1.35; margin:0 0 8px; font-weight:700; letter-spacing:.01em; }
+.hero .meta { font-size:12.5px; opacity:.82; max-width:820px; }
+.hero .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
+.hero .chip { font-size:12px; padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.14);
+        border:1px solid rgba(255,255,255,.2); backdrop-filter:blur(4px); }
+
+/* ---------- KPI ---------- */
+.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:-42px; position:relative; z-index:2; }
+.kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+       padding:14px 16px 13px; box-shadow:var(--shadow); min-width:0; }
+.kpi .k-label { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
+.kpi .k-val { font-size:26px; font-weight:700; line-height:1.25; margin-top:2px; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
+.kpi .k-val small { font-size:13px; font-weight:500; color:var(--muted); margin-left:3px; }
+.kpi .k-sub { font-size:11.5px; color:var(--soft); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kpi.accent { background:linear-gradient(135deg,#2f6fed,#4f8cff); border-color:transparent; color:#fff; }
+.kpi.accent .k-label,.kpi.accent .k-val small,.kpi.accent .k-sub { color:rgba(255,255,255,.8); }
+.dot { width:7px; height:7px; border-radius:50%; background:var(--blue); display:inline-block; }
+.dot.a { background:var(--amber); } .dot.g { background:var(--green); }
+
+/* ---------- toolbar / filter ---------- */
+.toolbar { position:sticky; top:0; z-index:30; margin-top:20px;
+           background:rgba(242,245,251,.88); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px);
+           padding:10px 0; border-bottom:1px solid transparent; }
+.toolbar.stuck { border-bottom-color:var(--line); box-shadow:0 4px 18px rgba(20,30,60,.06); }
+.toolbar .wrap { display:flex; flex-wrap:wrap; align-items:center; gap:10px 14px; }
+.fld { display:flex; align-items:center; gap:7px; }
+.fld label { font-size:12px; color:var(--muted); white-space:nowrap; }
+select { appearance:none; -webkit-appearance:none; border:1px solid var(--line); background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%23778097' stroke-width='1.6' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 11px center;
+         border-radius:10px; padding:8px 30px 8px 12px; font:13px/1.2 inherit; color:var(--ink);
+         outline:none; cursor:pointer; min-width:150px; box-shadow:0 1px 2px rgba(20,30,60,.04); }
+select:hover { border-color:#c9d2e6; }
+select:focus { border-color:var(--blue); box-shadow:0 0 0 3px rgba(47,111,237,.14); }
+.btn-reset { border:1px solid var(--line); background:var(--card); color:var(--muted); font:12.5px/1 inherit;
+             padding:8px 14px; border-radius:10px; cursor:pointer; box-shadow:0 1px 2px rgba(20,30,60,.04); }
+.btn-reset:hover { color:var(--blue); border-color:#c5d6fb; background:var(--blue-soft); }
+.filter-state { margin-left:auto; font-size:12px; color:var(--muted); white-space:nowrap; }
+.filter-state b { color:var(--blue); font-weight:600; }
+
+/* ---------- cards ---------- */
+section.card { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
+        padding:20px 22px 18px; margin-top:18px; box-shadow:var(--shadow); }
+h2 { font-size:16px; margin:0 0 3px; display:flex; align-items:center; gap:9px; font-weight:700; }
+h2 .idx { font-size:11px; font-weight:700; letter-spacing:.06em; color:var(--blue); background:var(--blue-soft);
+          padding:2px 8px; border-radius:6px; }
 .muted { color:var(--muted); font-size:12.5px; margin:0 0 12px; }
+.grid2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+
+/* ---------- tables ---------- */
 table { width:100%; border-collapse:collapse; }
-th { text-align:left; font-weight:500; color:var(--muted); font-size:12.5px;
-     border-bottom:1px solid var(--line); padding:6px 8px; }
-td { padding:7px 8px; border-bottom:1px solid #f0f2f7; }
+th { text-align:left; font-weight:500; color:var(--muted); font-size:12px;
+     border-bottom:1px solid var(--line); padding:7px 8px; white-space:nowrap; }
+td { padding:8px; border-bottom:1px solid var(--line2); vertical-align:middle; }
 tr:last-child td { border-bottom:none; }
-td.num { width:64px; text-align:right; font-variant-numeric:tabular-nums; }
+td.num { width:64px; text-align:right; font-variant-numeric:tabular-nums; font-weight:600; }
 td.pct { width:72px; text-align:right; color:var(--muted); font-variant-numeric:tabular-nums; }
-td.cat { color:var(--muted); width:130px; }
-.track { display:inline-block; width:180px; height:8px; background:#eef1f7;
-         border-radius:4px; overflow:hidden; vertical-align:middle; }
-.track i { display:block; height:100%; background:linear-gradient(90deg,#60a5fa,#3b82f6);
-           border-radius:4px; }
-.foot { color:var(--muted); font-size:12px; margin-top:8px; }
+td.cat { color:var(--muted); width:118px; font-size:12.5px; }
+.track { display:inline-block; width:150px; height:7px; background:#edf0f7;
+         border-radius:99px; overflow:hidden; vertical-align:middle; }
+.track i { display:block; height:100%; background:linear-gradient(90deg,#7fb0ff,#2f6fed);
+           border-radius:99px; transition:width .3s ease; }
+.foot { color:var(--muted); font-size:12px; margin-top:10px; }
+
+/* ---------- point rows / evidence ---------- */
 tr.pt-row { cursor:pointer; }
-tr.pt-row:hover td { background:#f6f9ff; }
-td.exp { width:36px; text-align:center; color:var(--muted); font-size:11px;
-         transition:transform .15s; }
-tr.open td.exp { transform:rotate(90deg); }
-tr.detail td { background:#fafbfe; padding:0; border-bottom:1px solid #f0f2f7; }
-tr.detail .evs { padding:10px 14px 12px 28px; display:none; }
+tr.pt-row:hover td { background:#f7faff; }
+td.exp { width:34px; text-align:center; color:var(--soft); font-size:11px; }
+td.exp span { display:inline-block; transition:transform .16s ease; }
+tr.open td.exp span { transform:rotate(90deg); color:var(--blue); }
+tr.detail td { background:#fafbfe; padding:0; border-bottom:1px solid var(--line2); }
+tr.detail .evs { padding:8px 14px 12px 30px; display:none; }
 tr.detail.open .evs { display:block; }
-.ev { position:relative; padding:7px 46px 7px 0; border-bottom:1px dashed #e4e8f2; }
+.ev { position:relative; padding:8px 52px 8px 0; border-bottom:1px dashed #e3e8f3; }
 .ev:last-child { border-bottom:none; }
-.ev-pts { margin-bottom:3px; }
-.pt-badge { display:inline-block; margin:0 5px 3px 0; padding:1px 8px; border-radius:10px;
-            font-size:11px; background:var(--line); color:var(--muted); }
-.pt-badge.cur { background:#2f6fed; color:#fff; font-weight:600; }
+.ev-pts { margin-bottom:4px; display:flex; flex-wrap:wrap; gap:4px; }
+.pt-badge { display:inline-block; padding:1px 9px; border-radius:99px; font-size:11px;
+            background:#eef1f7; color:var(--muted); }
+.pt-badge.cur { background:var(--blue); color:#fff; font-weight:600; }
 mark { background:#ffe27a; color:inherit; padding:0 2px; border-radius:3px; }
-.ev-en { color:var(--ink); font-size:13px; }
-.ev-zh { color:var(--muted); font-size:12.5px; margin-top:1px; }
-.ev-n { position:absolute; right:0; top:7px; color:var(--muted);
-        font-size:11px; font-variant-numeric:tabular-nums; }
+.ev-en { color:var(--ink); font-size:13px; word-break:break-word; }
+.ev-zh { color:var(--muted); font-size:12.5px; margin-top:2px; }
+.ev-meta { color:var(--soft); font-size:11px; margin-top:3px; }
+.ev-n { position:absolute; right:0; top:8px; color:var(--muted); font-size:11px;
+        font-variant-numeric:tabular-nums; background:#f0f3fa; padding:1px 7px; border-radius:99px; }
+.empty { color:var(--soft); font-size:12.5px; padding:22px 8px; text-align:center; }
+
+/* ---------- trend chart ---------- */
+.chart-box { margin-top:6px; }
+.chart-legend { display:flex; flex-wrap:wrap; gap:6px 16px; font-size:12px; color:var(--muted); margin:4px 0 2px; }
+.chart-legend span { display:inline-flex; align-items:center; gap:6px; }
+.sw { width:10px; height:10px; border-radius:3px; display:inline-block; }
+.dim-tabs { display:flex; gap:6px; margin-bottom:12px; flex-wrap:wrap; }
+.dim-tab { border:1px solid var(--line); background:var(--card); color:var(--muted); font:12.5px/1 inherit;
+           padding:7px 13px; border-radius:99px; cursor:pointer; }
+.dim-tab:hover { color:var(--blue); border-color:#c5d6fb; }
+.dim-tab.on { background:var(--blue); border-color:var(--blue); color:#fff; font-weight:600; }
+svg.chart { width:100%; height:auto; display:block; }
+svg.chart text { font-family:inherit; }
+
+/* ---------- dimension matrix ---------- */
+.mx { font-size:12.5px; }
+.mx th, .mx td { padding:6px 8px; white-space:nowrap; }
+.mx th.rot { }
+.mx td.v { text-align:right; font-variant-numeric:tabular-nums; }
+.mx .bar-cell { position:relative; min-width:90px; }
+.mx .heat { position:absolute; left:0; top:0; bottom:0; opacity:.16; border-radius:4px; }
+.mx-inner { position:relative; z-index:1; display:flex; justify-content:space-between; gap:10px; padding:0 4px; }
+.mx tr:hover td { background:#f7faff; }
+.rank-tag { font-size:10.5px; color:#fff; background:var(--amber); padding:0 6px; border-radius:99px; margin-right:6px; font-weight:600; }
+
+@media (max-width:860px) {
+  .kpis { grid-template-columns:1fr 1fr; }
+  .grid2 { grid-template-columns:1fr; }
+  .filter-state { margin-left:0; width:100%; }
+  .track { width:90px; }
+}
 @media (prefers-color-scheme: dark) {
-  :root { --line:#2a3040; --muted:#8b93a7; --ink:#e6e9f0; }
-  body { background:#141821; }
-  .card { background:#1c2230; border-color:var(--line); }
-  td { border-bottom-color:#252c3d; }
-  tr.pt-row:hover td { background:#232b3d; }
-  tr.detail td { background:#1a2030; }
-  .track { background:#2a3040; }
-  .ev { border-bottom-color:#2a3040; }
+  :root { --bg:#121722; --card:#1b2231; --line:#2a3245; --line2:#232b3d; --ink:#e7eaf2; --muted:#939bb0;
+          --soft:#6c7590; --blue-soft:#1d2c4c;
+          --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 26px rgba(0,0,0,.28); }
+  .toolbar { background:rgba(18,23,34,.86); }
+  select { background-color:var(--card); }
+  tr.pt-row:hover td, .mx tr:hover td { background:#212a3d; }
+  tr.detail td { background:#171d2b; }
+  .track { background:#2a3245; }
+  .ev { border-bottom-color:#2a3245; }
+  .pt-badge { background:#2a3348; }
+  .ev-n { background:#232c40; }
+  mark { background:#b8891f; color:#fff; }
 }
 </style>
+</head><body>
+
+<header class="hero">
+  <div class="wrap">
+    <div class="eyebrow">AMZ Return Insight · 客诉分析报告</div>
+    <h1>__TITLE__</h1>
+    <div class="meta">__META__</div>
+    <div class="chips">
+      <span class="chip">全部 <b>__N__</b> 行留言</span>
+      <span class="chip">唯一留言 <b>__UNIQUE_NOTES__</b> 条</span>
+      <span class="chip">型号 <b>__N_MODELS__</b> 个</span>
+      <span class="chip">颜色 <b>__N_COLORS__</b> 个</span>
+    </div>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="kpis">
+    <div class="kpi accent">
+      <div class="k-label">纳入分析</div>
+      <div class="k-val">__N__<small>行</small></div>
+      <div class="k-sub">__TYPE_BREAKDOWN__</div>
+    </div>
+    <div class="kpi">
+      <div class="k-label"><span class="dot"></span>TOP 客诉大类</div>
+      <div class="k-val" id="kpiTopCat">—</div>
+      <div class="k-sub" id="kpiTopCatSub">—</div>
+    </div>
+    <div class="kpi">
+      <div class="k-label"><span class="dot a"></span>TOP 客诉点</div>
+      <div class="k-val" id="kpiTopPt" style="font-size:19px;line-height:1.5">—</div>
+      <div class="k-sub" id="kpiTopPtSub">—</div>
+    </div>
+    <div class="kpi">
+      <div class="k-label"><span class="dot g"></span>平均退货率</div>
+      <div class="k-val" id="kpiRate">—</div>
+      <div class="k-sub" id="kpiRateSub">—</div>
+    </div>
+  </div>
+
+  <div class="toolbar" id="toolbar">
+    <div class="wrap">
+      <div class="fld">
+        <label for="fModel">型号</label>
+        <select id="fModel"><option value="all">全部型号</option></select>
+      </div>
+      <div class="fld">
+        <label for="fColor">颜色</label>
+        <select id="fColor"><option value="all">全部颜色</option></select>
+      </div>
+      <button class="btn-reset" id="btnReset" type="button">重置筛选</button>
+      <div class="filter-state" id="filterState"></div>
+    </div>
+  </div>
+
+  <section class="card">
+    <h2><span class="idx">01</span>客诉大类</h2>
+    <p class="muted">__CAT_NOTE__</p>
+    <div id="catBox"></div>
+    <div class="foot" id="catFoot"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="idx">02</span>主要客诉点</h2>
+    <p class="muted">一条留言可提取多个观点，按行数排序；<b>点击任意客诉点展开该点的买家留言原文与中文翻译</b>，<mark>黄色高亮</mark>处为该观点的原文依据片段。</p>
+    <div id="ptBox"></div>
+    <div class="foot" id="ptFoot"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="idx">03</span>分析维度</h2>
+    <p class="muted">切换维度查看不同切面的客诉结构（随上方型号/颜色筛选联动）。</p>
+    <div class="dim-tabs" id="dimTabs"></div>
+    <div id="dimBox"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="idx">04</span>退货趋势</h2>
+    <p class="muted">按日期的退货量趋势（随筛选联动）；上方可切换趋势维度：按型号 / 按颜色。</p>
+    <div class="dim-tabs" id="trendTabs"></div>
+    <div class="chart-box" id="chartBox"></div>
+    <div class="foot" id="trendFoot"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="idx">05</span>平台退货理由</h2>
+    <p class="muted">来自亚马逊退货原因代码，按标准选项归并（随筛选联动）。</p>
+    <div id="platBox"></div>
+  </section>
+
+  <div class="foot" style="text-align:center;margin-top:22px">由 amz-review-insight 技能生成 · 数据截至 __PERIOD_END__</div>
+</div>
+
 <script>
-function tg(id, tr) {
-  var d = document.getElementById(id);
-  var open = d.classList.toggle('open');
-  tr.classList.toggle('open', open);
-  tr.querySelector('.exp').textContent = open ? '▼' : '▶';
-}
+window.__DATA__ = __DATA_JSON__;
 </script>
-</head><body><div class="wrap">
-<h1>__TITLE__</h1>
-<div class="meta">__META__</div>
+<script>
+(function () {
+  var D = window.__DATA__;
+  var state = { model: 'all', color: 'all', dim: 'model', trendDim: 'model' };
+  var COLORS = ['#2f6fed', '#f59e0b', '#0e9f6e', '#8b5cf6', '#e5484d', '#06a6c9', '#d97706', '#64748b', '#ec4899', '#84cc16'];
 
-<section class="card"><h2>客诉大类</h2>
-<p class="muted">__CAT_NOTE__</p>
-<table><tr><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>
-__CAT_ROWS__</table>
-<div class="foot">分母为全部 __N__ 行售后明细（__TYPE_BREAKDOWN__）。</div></section>
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+  function pct(a, b) { return b ? (a / b * 100).toFixed(1) + '%' : '0.0%'; }
+  function bar(p) { return '<span class="track"><i style="width:' + Math.max(0, Math.min(100, p * 100)).toFixed(1) + '%"></i></span>'; }
 
-<section class="card"><h2>主要客诉点（逐条通读 __UNIQUE_NOTES__ 条留言人工提取）</h2>
-<p class="muted">__PT_NOTE__</p>
-<table><tr><th>客诉点</th><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th><th></th></tr>
-__PT_ROWS__</table>
-<div class="foot">有 __NO_POINT__ 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表。</div></section>
+  // ---------- 按筛选条件求行集合 ----------
+  function match(r) {
+    if (state.model !== 'all' && r.m !== state.model) return false;
+    if (state.color !== 'all' && r.c !== state.color) return false;
+    return true;
+  }
+  function rows() {
+    var out = [];
+    for (var i = 0; i < D.rows.length; i++) if (match(D.rows[i])) out.push(D.rows[i]);
+    return out;
+  }
 
-<section class="card"><h2>平台退货理由（买家选择的固定选项）</h2>
-<p class="muted">来自亚马逊退货原因代码，按标准选项归并。</p>
-<table><tr><th>平台理由</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>
-__PLAT_ROWS__</table></section>
+  // ---------- 大类聚合 ----------
+  function catAgg(rs) {
+    var map = {}, total = rs.length;
+    for (var i = 0; i < rs.length; i++) {
+      var c = rs[i].cat || '未分类';
+      map[c] = (map[c] || 0) + 1;
+    }
+    return Object.keys(map).map(function (k) {
+      return { cat: k, n: map[k], p: total ? map[k] / total : 0 };
+    }).sort(function (a, b) { return b.n - a.n; });
+  }
 
-</div></body></html>
+  // ---------- 观点聚合（一行 → 多个观点提及） ----------
+  function ptAgg(rs) {
+    var map = {};
+    for (var i = 0; i < rs.length; i++) {
+      var pts = rs[i].pts || [];
+      for (var j = 0; j < pts.length; j++) {
+        var p = pts[j]; // [name, cat, quote]
+        var k = p[1] + '\u0001' + p[0];
+        if (!map[k]) map[k] = { name: p[0], cat: p[1], n: 0, ev: {} };
+        map[k].n++;
+        var note = rs[i].note;
+        if (note) map[k].ev[note] = (map[k].ev[note] || 0) + 1;
+      }
+    }
+    var arr = Object.keys(map).map(function (k) { return map[k]; });
+    arr.sort(function (a, b) { return b.n - a.n; });
+    return arr;
+  }
+
+  // ---------- 渲染：客诉大类 ----------
+  function renderCats(rs) {
+    var total = rs.length;
+    var cats = catAgg(rs);
+    var h = '<table><tr><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>';
+    for (var i = 0; i < cats.length; i++) {
+      var c = cats[i];
+      h += '<tr><td>' + esc(c.cat) + '</td><td class="num">' + c.n + '</td><td class="pct">' + pct(c.n, total) + '</td><td>' + bar(c.p) + '</td></tr>';
+    }
+    if (!cats.length) h += '<tr><td colspan="4" class="empty">当前筛选条件下没有数据</td></tr>';
+    h += '</table>';
+    document.getElementById('catBox').innerHTML = h;
+    var top = cats[0];
+    var el = document.getElementById('kpiTopCat');
+    if (top) { el.textContent = top.cat; document.getElementById('kpiTopCatSub').textContent = top.n + ' 行 · ' + pct(top.n, total); }
+    else { el.textContent = '—'; document.getElementById('kpiTopCatSub').textContent = '—'; }
+    document.getElementById('catFoot').innerHTML = '分母为当前筛选下的 ' + total + ' 行售后明细（全部 ' + D.rows.length + ' 行）。留言含具体观点的行按观点归属大类（多条观点取优先级最高者）；无留言或无具体观点的行按平台退货原因归类。';
+  }
+
+  // ---------- 渲染：客诉点 + 证据 ----------
+  function highlightQuote(en, name) {
+    var a = D.ann[en];
+    if (!a) return esc(en);
+    var pts = a.pts || [];
+    for (var i = 0; i < pts.length; i++) {
+      var raw = pts[i], parts = String(raw).split('|');
+      var pn = parts.length >= 3 ? parts[1].trim() : (parts.length === 2 ? parts[1].trim() : String(raw).trim());
+      var q = parts.length >= 3 ? parts.slice(2).join('|').trim() : '';
+      if (pn === name && q) {
+        var idx = en.toLowerCase().indexOf(q.toLowerCase());
+        if (idx >= 0) {
+          return esc(en.slice(0, idx)) + '<mark>' + esc(en.slice(idx, idx + q.length)) + '</mark>' + esc(en.slice(idx + q.length));
+        }
+        return esc(en) + ' <mark>→ ' + esc(q) + '</mark>';
+      }
+    }
+    return esc(en);
+  }
+  function badges(en, name) {
+    var a = D.ann[en];
+    if (!a) return '';
+    var seen = {}, h = '', pts = a.pts || [];
+    for (var i = 0; i < pts.length; i++) {
+      var parts = String(pts[i]).split('|');
+      var pn = parts.length >= 3 ? parts[1].trim() : (parts.length === 2 ? parts[1].trim() : String(pts[i]).trim());
+      if (seen[pn]) continue;
+      seen[pn] = 1;
+      h += '<span class="pt-badge' + (pn === name ? ' cur' : '') + '">' + esc(pn) + '</span>';
+    }
+    return h;
+  }
+
+  var ptIndex = 0;
+  function renderPoints(rs) {
+    var total = rs.length;
+    var pts = ptAgg(rs).filter(function (p) { return p.n >= (D.minPointRows || 2); });
+    var noPoint = 0;
+    for (var i = 0; i < rs.length; i++) if (!rs[i].pts || !rs[i].pts.length) noPoint++;
+    var h = '<table><tr><th>客诉点</th><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th><th></th></tr>';
+    ptIndex = 0;
+    for (var k = 0; k < pts.length; k++) {
+      var p = pts[k], id = 'd' + (ptIndex++);
+      h += '<tr class="pt-row" data-id="' + id + '"><td>' + esc(p.name) + '</td><td class="cat">' + esc(p.cat) + '</td>' +
+           '<td class="num">' + p.n + '</td><td class="pct">' + pct(p.n, total) + '</td><td>' + bar(p.n / total) + '</td>' +
+           '<td class="exp"><span>&#9656;</span></td></tr>';
+      h += '<tr class="detail" id="' + id + '"><td colspan="6"><div class="evs">';
+      var evs = Object.keys(p.ev).map(function (note) { return [note, p.ev[note]]; }).sort(function (a, b) { return b[1] - a[1]; });
+      for (var e = 0; e < evs.length; e++) {
+        var en = evs[e][0], cnt = evs[e][1], a = D.ann[en] || { zh: '', pts: [] };
+        h += '<div class="ev"><div class="ev-pts">' + badges(en, p.name) + '</div>' +
+             '<div class="ev-en">' + highlightQuote(en, p.name) + '</div>' +
+             '<div class="ev-zh">' + esc(a.zh || '') + '</div>' +
+             (cnt > 1 ? '<div class="ev-n">&times;' + cnt + '</div>' : '') + '</div>';
+      }
+      h += '</div></td></tr>';
+    }
+    if (!pts.length) h += '<tr><td colspan="6" class="empty">当前筛选条件下没有达到阈值的客诉点</td></tr>';
+    h += '</table>';
+    document.getElementById('ptBox').innerHTML = h;
+    var top = pts[0];
+    var el = document.getElementById('kpiTopPt');
+    if (top) { el.textContent = top.name; document.getElementById('kpiTopPtSub').textContent = top.n + ' 行 · ' + pct(top.n, total); }
+    else { el.textContent = '—'; document.getElementById('kpiTopPtSub').textContent = '—'; }
+    document.getElementById('ptFoot').innerHTML = '有 ' + noPoint + ' 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表；共 ' + pts.length + ' 个客诉点达到最小行数阈值（' + (D.minPointRows || 2) + ' 行）。';
+    // 事件委托
+    var box = document.getElementById('ptBox');
+    box.onclick = function (ev) {
+      var tr = ev.target.closest ? ev.target.closest('tr.pt-row') : null;
+      if (!tr) return;
+      var d = document.getElementById(tr.getAttribute('data-id'));
+      var open = d.classList.toggle('open');
+      tr.classList.toggle('open', open);
+    };
+  }
+
+  // ---------- 渲染：分析维度 ----------
+  function renderDims(rs) {
+    var dims = [
+      { key: 'model', label: '型号维度' },
+      { key: 'color', label: '颜色维度' },
+      { key: 'cat', label: '大类维度' }
+    ];
+    var tabs = '';
+    for (var i = 0; i < dims.length; i++) {
+      tabs += '<button class="dim-tab' + (state.dim === dims[i].key ? ' on' : '') + '" data-dim="' + dims[i].key + '">' + dims[i].label + '</button>';
+    }
+    var tb = document.getElementById('dimTabs');
+    tb.innerHTML = tabs;
+    tb.onclick = function (ev) {
+      var b = ev.target.closest ? ev.target.closest('.dim-tab') : null;
+      if (!b) return;
+      state.dim = b.getAttribute('data-dim');
+      renderDims(rows());
+    };
+    var box = document.getElementById('dimBox');
+    var total = rs.length;
+    if (!total) { box.innerHTML = '<div class="empty">当前筛选条件下没有数据</div>'; return; }
+
+    if (state.dim === 'model' || state.dim === 'color') {
+      var field = state.dim === 'model' ? 'm' : 'c';
+      var groups = {};
+      for (var r = 0; r < rs.length; r++) {
+        var g = rs[r][field] || '未标注';
+        if (!groups[g]) groups[g] = { n: 0, cat: {}, pt: {} };
+        groups[g].n++;
+        var cc = rs[r].cat || '未分类';
+        groups[g].cat[cc] = (groups[g].cat[cc] || 0) + 1;
+        var ptl = rs[r].pts || [];
+        for (var q = 0; q < ptl.length; q++) {
+          var pk = ptl[q][1] + '\u0001' + ptl[q][0];
+          groups[g].pt[pk] = (groups[g].pt[pk] || 0) + 1;
+        }
+      }
+      var keys = Object.keys(groups).sort(function (a, b) { return groups[b].n - groups[a].n; });
+      // 所有大类列（按全量顺序）
+      var catOrder = catAgg(rs).map(function (x) { return x.cat; });
+      var h = '<div style="overflow-x:auto"><table class="mx"><tr><th>' + (state.dim === 'model' ? '型号' : '颜色') + '</th><th style="text-align:right">留言行数</th><th>大类分布（行数 / 占比）</th><th>主要客诉点</th></tr>';
+      for (var ki = 0; ki < keys.length; ki++) {
+        var kk = keys[ki], gg = groups[kk];
+        var cats = catOrder.map(function (c) { return { cat: c, n: gg.cat[c] || 0 }; }).filter(function (x) { return x.n > 0; });
+        var catHtml = '';
+        for (var ci = 0; ci < cats.length; ci++) {
+          catHtml += '<span style="display:inline-block;margin-right:10px;white-space:nowrap"><b>' + esc(cats[ci].cat) + '</b> ' + cats[ci].n + '（' + pct(cats[ci].n, gg.n) + '）</span>';
+        }
+        var ptArr = Object.keys(gg.pt).map(function (k) {
+          var parts = k.split('\u0001');
+          return { name: parts[1], cat: parts[0], n: gg.pt[k] };
+        }).sort(function (a, b) { return b.n - a.n; }).slice(0, 4);
+        var ptHtml = ptArr.map(function (p, idx) {
+          return '<span style="display:inline-block;margin:0 10px 2px 0;white-space:nowrap">' + (idx === 0 ? '<span class="rank-tag">TOP</span>' : '') + esc(p.name) + ' <b>' + p.n + '</b></span>';
+        }).join('');
+        h += '<tr><td style="font-weight:600;white-space:nowrap">' + esc(kk) + '</td><td class="v" style="text-align:right;font-weight:600">' + gg.n + '</td><td>' + catHtml + '</td><td>' + (ptHtml || '<span class="muted">—</span>') + '</td></tr>';
+      }
+      h += '</table></div>';
+      box.innerHTML = h;
+      return;
+    }
+
+    // 大类维度：大类 × 痛点分布
+    var cats = catAgg(rs);
+    var h2 = '<div style="overflow-x:auto"><table class="mx"><tr><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th>高频客诉点</th></tr>';
+    for (var i2 = 0; i2 < cats.length; i2++) {
+      var c2 = cats[i2], subset = rs.filter(function (x) { return (x.cat || '未分类') === c2.cat; });
+      var agg2 = ptAgg(subset).slice(0, 6);
+      var ptsHtml = agg2.map(function (p) { return '<span style="display:inline-block;margin:0 12px 2px 0;white-space:nowrap">' + esc(p.name) + ' <b>' + p.n + '</b></span>'; }).join('');
+      h2 += '<tr><td style="font-weight:600;white-space:nowrap">' + esc(c2.cat) + '</td><td class="v" style="text-align:right;font-weight:600">' + c2.n + '</td><td class="v" style="text-align:right;color:var(--muted)">' + pct(c2.n, total) + '</td><td>' + (ptsHtml || '<span class="muted">—</span>') + '</td></tr>';
+    }
+    h2 += '</table></div>';
+    box.innerHTML = h2;
+  }
+
+  // ---------- 渲染：退货趋势 ----------
+  function sumDaily(items, dates, filterFn) {
+    var out = dates.map(function () { return 0; });
+    for (var i = 0; i < items.length; i++) {
+      if (filterFn && !filterFn(items[i])) continue;
+      var d = items[i].daily || [];
+      for (var j = 0; j < out.length; j++) out[j] += (d[j] || 0);
+    }
+    return out;
+  }
+  function renderTrend(rs, filtered) {
+    var dates = D.trend.dates || [];
+    var items = D.trend.items || [];
+    var tabHtml = '<button class="dim-tab' + (state.trendDim === 'model' ? ' on' : '') + '" data-td="model">按型号</button>' +
+                  '<button class="dim-tab' + (state.trendDim === 'color' ? ' on' : '') + '" data-td="color">按颜色</button>';
+    var tt = document.getElementById('trendTabs');
+    tt.innerHTML = tabHtml;
+    tt.onclick = function (ev) {
+      var b = ev.target.closest ? ev.target.closest('.dim-tab') : null;
+      if (!b) return;
+      state.trendDim = b.getAttribute('data-td');
+      renderTrend(rs, filtered);
+    };
+    var box = document.getElementById('chartBox');
+    if (!dates.length || !items.length) {
+      box.innerHTML = '<div class="empty">本次运行未附带趋势数据（monitor-run 缺失）。</div>';
+      document.getElementById('trendFoot').innerHTML = '';
+      return;
+    }
+    // 受当前筛选影响的 ASIN 集合
+    var sel = {};
+    if (state.model !== 'all' || state.color !== 'all') {
+      for (var i = 0; i < D.rows.length; i++) {
+        var r = D.rows[i];
+        if (match(r)) sel[r.asin] = 1;
+      }
+    }
+    var onlySel = Object.keys(sel).length > 0 || state.model !== 'all' || state.color !== 'all';
+    var filtFull = function (it) { return onlySel ? !!sel[it.asin] : true; };
+    var baseTotals = sumDaily(items, dates, filtFull);
+    var baseFiltered = rs.length > 0;
+
+    // 维度分组
+    var groups = {};
+    for (var k = 0; k < items.length; k++) {
+      var it = items[k];
+      if (!filtFull(it)) continue;
+      var g = state.trendDim === 'model' ? it.model : it.color;
+      if (!groups[g]) groups[g] = [];
+      for (var j = 0; j < dates.length; j++) groups[g][j] = (groups[g][j] || 0) + ((it.daily || [])[j] || 0);
+    }
+    var gkeys = Object.keys(groups).sort(function (a, b) {
+      var sa = groups[a].reduce(function (x, y) { return x + y; }, 0), sb = groups[b].reduce(function (x, y) { return x + y; }, 0);
+      return sb - sa;
+    });
+    // 太多分组时只画前 6 个 + 其他
+    var MAXG = 6;
+    var shown = gkeys.slice(0, MAXG);
+    var lines = shown.map(function (g, idx) { return { name: g, vals: groups[g], color: COLORS[idx % COLORS.length] }; });
+    if (gkeys.length > MAXG) {
+      var other = dates.map(function () { return 0; });
+      for (var oi = MAXG; oi < gkeys.length; oi++) {
+        var arr = groups[gkeys[oi]];
+        for (var oj = 0; oj < dates.length; oj++) other[oj] += arr[oj] || 0;
+      }
+      lines.push({ name: '其他（' + (gkeys.length - MAXG) + ' 组）', vals: other, color: '#94a3b8' });
+    }
+
+    // 图尺寸
+    var W = 940, H = 300, padL = 46, padR = 14, padT = 14, padB = 34;
+    var plotW = W - padL - padR, plotH = H - padT - padB;
+    var maxV = 0;
+    for (var li = 0; li < lines.length; li++) for (var vi = 0; vi < dates.length; vi++) maxV = Math.max(maxV, lines[li].vals[vi] || 0);
+    maxV = Math.max(1, maxV);
+    var yScale = function (v) { return padT + plotH - (v / maxV) * plotH; };
+    var xStep = dates.length > 1 ? plotW / (dates.length - 1) : 0;
+    var xScale = function (i) { return padL + i * xStep; };
+
+    var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">';
+    // 网格线 + y 轴刻度
+    var ticks = 5;
+    for (var t = 0; t <= ticks; t++) {
+      var tv = maxV * t / ticks;
+      var ty = yScale(tv);
+      svg += '<line x1="' + padL + '" y1="' + ty + '" x2="' + (W - padR) + '" y2="' + ty + '" stroke="rgba(120,130,160,.16)" stroke-width="1"/>';
+      svg += '<text x="' + (padL - 8) + '" y="' + (ty + 4) + '" text-anchor="end" font-size="11" fill="#939bb0">' + Math.round(tv) + '</text>';
+    }
+    // x 轴标签（每隔 n 个）
+    var every = Math.ceil(dates.length / 10);
+    for (var d = 0; d < dates.length; d++) {
+      if (d % every !== 0 && d !== dates.length - 1) continue;
+      var lbl = dates[d].slice(5);
+      svg += '<text x="' + xScale(d) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="#939bb0">' + lbl + '</text>';
+    }
+    // 总量柱状（淡）+ 各维度折线
+    for (var bi = 0; bi < dates.length; bi++) {
+      var bh = (baseTotals[bi] || 0) / maxV * plotH;
+      svg += '<rect x="' + (xScale(bi) - Math.max(1.5, xStep * 0.28)) + '" y="' + (padT + plotH - bh) + '" width="' + Math.max(2.5, xStep * 0.55) + '" height="' + bh + '" rx="1.5" fill="rgba(47,111,237,.10)"/>';
+    }
+    for (var li2 = 0; li2 < lines.length; li2++) {
+      var ln = lines[li2], pts = [];
+      for (var vi2 = 0; vi2 < dates.length; vi2++) pts.push(xScale(vi2).toFixed(1) + ',' + yScale(ln.vals[vi2] || 0).toFixed(1));
+      svg += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + ln.color + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
+      for (var vi3 = 0; vi3 < dates.length; vi3++) {
+        svg += '<circle cx="' + xScale(vi3).toFixed(1) + '" cy="' + yScale(ln.vals[vi3] || 0).toFixed(1) + '" r="2.4" fill="' + ln.color + '"><title>' + esc(ln.name) + ' · ' + dates[vi3] + '：' + (ln.vals[vi3] || 0) + ' 件</title></circle>';
+      }
+    }
+    svg += '</svg>';
+
+    var legend = '<div class="chart-legend"><span><i class="sw" style="background:rgba(47,111,237,.25)"></i>每日退货总量（合计 ' + baseTotals.reduce(function (a, b) { return a + b; }, 0) + ' 件）</span>';
+    for (var lj = 0; lj < lines.length; lj++) {
+      var tot = lines[lj].vals.reduce(function (a, b) { return a + b; }, 0);
+      legend += '<span><i class="sw" style="background:' + lines[lj].color + '"></i>' + esc(lines[lj].name) + '（' + tot + '）</span>';
+    }
+    legend += '</div>';
+
+    box.innerHTML = legend + svg;
+
+    // 趋势摘要
+    var totalVol = baseTotals.reduce(function (a, b) { return a + b; }, 0);
+    var commentRows = rs.length;
+    var days = dates.length;
+    var firstHalf = baseTotals.slice(0, Math.floor(days / 2)).reduce(function (a, b) { return a + b; }, 0);
+    var secondHalf = baseTotals.slice(Math.floor(days / 2)).reduce(function (a, b) { return a + b; }, 0);
+    var dir = secondHalf >= firstHalf ? '上升' : '下降';
+    var delta = firstHalf ? Math.abs((secondHalf - firstHalf) / firstHalf * 100).toFixed(1) : '0';
+    var peak = 0, peakI = 0;
+    for (var pi = 0; pi < baseTotals.length; pi++) if (baseTotals[pi] > peak) { peak = baseTotals[pi]; peakI = pi; }
+    document.getElementById('trendFoot').innerHTML = '趋势区间 ' + dates[0] + ' ~ ' + dates[dates.length - 1] + '（' + days + ' 天）｜合计退货 ' + totalVol + ' 件，留言 ' + commentRows + ' 行｜' +
+      '前半段 ' + firstHalf + ' 件 → 后半段 ' + secondHalf + ' 件（' + dir + ' ' + delta + '%）｜峰值 ' + dates[peakI] + '（' + peak + ' 件）' +
+      (filtered ? '｜当前筛选：' + [state.model !== 'all' ? state.model : '', state.color !== 'all' ? state.color : ''].filter(Boolean).join(' / ') : '');
+  }
+
+  // ---------- 渲染：平台理由 ----------
+  var PLAT_LABEL = {
+    'NOT_AS_DESCRIBED': '不符合说明', 'UNWANTED_ITEM': '采买自有理由', 'FOUND_BETTER_PRICE': '改变主意',
+    'ORDERED_WRONG_ITEM': '错发商品', 'DEFECTIVE': '商品有缺陷', 'QUALITY_UNACCEPTABLE': '商品有缺陷',
+    'Defective(存在缺陷)': '商品有缺陷', 'NOT_COMPATIBLE': '尺寸/兼容问题', 'POOR_FIT': '尺寸/兼容问题'
+  };
+  function platAgg(rs) {
+    var map = {}, total = rs.length;
+    for (var i = 0; i < rs.length; i++) {
+      var r = rs[i].rsn || '';
+      var k = r.indexOf('Damaged due to DC/FC') === 0 ? '到货已破损' : (PLAT_LABEL[r] || '其他/未归类');
+      map[k] = (map[k] || 0) + 1;
+    }
+    return Object.keys(map).map(function (k) { return { k: k, n: map[k] }; }).sort(function (a, b) { return b.n - a.n; });
+  }
+  function renderPlat(rs) {
+    var total = rs.length, arr = platAgg(rs);
+    var h = '<table><tr><th>平台理由</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th></tr>';
+    for (var i = 0; i < arr.length; i++) {
+      h += '<tr><td>' + esc(arr[i].k) + '</td><td class="num">' + arr[i].n + '</td><td class="pct">' + pct(arr[i].n, total) + '</td><td>' + bar(arr[i].n / total) + '</td></tr>';
+    }
+    if (!arr.length) h += '<tr><td colspan="4" class="empty">当前筛选条件下没有数据</td></tr>';
+    h += '</table>';
+    document.getElementById('platBox').innerHTML = h;
+  }
+
+  // ---------- 全部渲染 ----------
+  function renderAll() {
+    var rs = rows();
+    renderCats(rs);
+    renderPoints(rs);
+    renderDims(rs);
+    renderTrend(rs, state.model !== 'all' || state.color !== 'all');
+    renderPlat(rs);
+    // 筛选状态
+    var st = document.getElementById('filterState');
+    var active = [];
+    if (state.model !== 'all') active.push('型号 <b>' + esc(state.model) + '</b>');
+    if (state.color !== 'all') active.push('颜色 <b>' + esc(state.color) + '</b>');
+    st.innerHTML = active.length ? active.join(' &nbsp;·&nbsp; ') + ' &nbsp;|&nbsp; 共 <b>' + rs.length + '</b> / ' + D.rows.length + ' 行' : '共 <b>' + rs.length + '</b> 行（全部数据）';
+    // 接口
+    var rate = filterAvgRate(rs);
+    var kr = document.getElementById('kpiRate');
+    if (rate != null) { kr.textContent = rate.toFixed(1) + '%'; document.getElementById('kpiRateSub').textContent = '综合平均退货率（按当前筛选）'; }
+    else { kr.textContent = '—'; document.getElementById('kpiRateSub').textContent = '—'; }
+  }
+  function filterAvgRate(rs) {
+    if (!D.trend || !D.trend.items || !D.trend.items.length) return null;
+    if (state.model === 'all' && state.color === 'all') return D.overallRate;
+    var sel = {}, any = false;
+    for (var i = 0; i < D.rows.length; i++) { var r = D.rows[i]; if (match(r)) sel[r.asin] = 1; }
+    var vals = [];
+    for (var k = 0; k < D.trend.items.length; k++) {
+      var it = D.trend.items[k];
+      if (sel[it.asin]) { any = true; vals.push(it.rate || 0); }
+    }
+    if (!any) return null;
+    return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
+  }
+
+  // 下拉选项
+  function initSelects() {
+    var models = {}, colors = {};
+    for (var i = 0; i < D.rows.length; i++) { models[D.rows[i].m] = 1; colors[D.rows[i].c] = 1; }
+    var mk = Object.keys(models).sort(), ck = Object.keys(colors).sort();
+    var sm = document.getElementById('fModel'), sc = document.getElementById('fColor');
+    mk.forEach(function (m) { var o = document.createElement('option'); o.value = m; o.textContent = m; sm.appendChild(o); });
+    ck.forEach(function (c) { var o = document.createElement('option'); o.value = c; o.textContent = c; sc.appendChild(o); });
+    sm.onchange = function () { state.model = sm.value; renderAll(); };
+    sc.onchange = function () { state.color = sc.value; renderAll(); };
+    document.getElementById('btnReset').onclick = function () {
+      state.model = 'all'; state.color = 'all'; sm.value = 'all'; sc.value = 'all'; renderAll();
+    };
+  }
+
+  function bindSticky() {
+    var tb = document.getElementById('toolbar');
+    var onScroll = function () {
+      var y = window.scrollY || document.documentElement.scrollTop || 0;
+      tb.classList.toggle('stuck', y > 40);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+  }
+
+  initSelects();
+  bindSticky();
+  renderAll();
+})();
+</script>
+</body></html>
