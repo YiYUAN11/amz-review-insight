@@ -21,7 +21,7 @@ body { margin:0; padding:0 0 60px; background:var(--bg); color:var(--ink);
 
 /* ---------- hero ---------- */
 .hero { background:linear-gradient(135deg,#16224a 0%,#22407e 52%,#2f6fed 100%);
-        color:#fff; padding:30px 0 66px; position:relative; overflow:hidden; }
+        color:#fff; padding:30px 0 34px; position:relative; overflow:hidden; }
 .hero::after { content:""; position:absolute; right:-140px; top:-180px; width:520px; height:520px;
         background:radial-gradient(circle,rgba(255,255,255,.16),transparent 65%); border-radius:50%; }
 .hero .wrap { position:relative; z-index:1; }
@@ -31,19 +31,6 @@ body { margin:0; padding:0 0 60px; background:var(--bg); color:var(--ink);
 .hero .chips { display:flex; flex-wrap:wrap; gap:8px; margin-top:14px; }
 .hero .chip { font-size:12px; padding:4px 12px; border-radius:999px; background:rgba(255,255,255,.14);
         border:1px solid rgba(255,255,255,.2); backdrop-filter:blur(4px); }
-
-/* ---------- KPI ---------- */
-.kpis { display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-top:-42px; position:relative; z-index:2; }
-.kpi { background:var(--card); border:1px solid var(--line); border-radius:var(--radius);
-       padding:14px 16px 13px; box-shadow:var(--shadow); min-width:0; }
-.kpi .k-label { font-size:12px; color:var(--muted); display:flex; align-items:center; gap:6px; }
-.kpi .k-val { font-size:26px; font-weight:700; line-height:1.25; margin-top:2px; font-variant-numeric:tabular-nums; letter-spacing:-.01em; }
-.kpi .k-val small { font-size:13px; font-weight:500; color:var(--muted); margin-left:3px; }
-.kpi .k-sub { font-size:11.5px; color:var(--soft); margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.kpi.accent { background:linear-gradient(135deg,#2f6fed,#4f8cff); border-color:transparent; color:#fff; }
-.kpi.accent .k-label,.kpi.accent .k-val small,.kpi.accent .k-sub { color:rgba(255,255,255,.8); }
-.dot { width:7px; height:7px; border-radius:50%; background:var(--blue); display:inline-block; }
-.dot.a { background:var(--amber); } .dot.g { background:var(--green); }
 
 /* ---------- toolbar / filter ---------- */
 .toolbar { position:sticky; top:0; z-index:30; margin-top:20px;
@@ -136,7 +123,6 @@ svg.chart text { font-family:inherit; }
 .rank-tag { font-size:10.5px; color:#fff; background:var(--amber); padding:0 6px; border-radius:99px; margin-right:6px; font-weight:600; }
 
 @media (max-width:860px) {
-  .kpis { grid-template-columns:1fr 1fr; }
   .grid2 { grid-template-columns:1fr; }
   .filter-state { margin-left:0; width:100%; }
   .track { width:90px; }
@@ -173,29 +159,6 @@ svg.chart text { font-family:inherit; }
 </header>
 
 <div class="wrap">
-  <div class="kpis">
-    <div class="kpi accent">
-      <div class="k-label">纳入分析</div>
-      <div class="k-val">__N__<small>行</small></div>
-      <div class="k-sub">__TYPE_BREAKDOWN__</div>
-    </div>
-    <div class="kpi">
-      <div class="k-label"><span class="dot"></span>TOP 客诉大类</div>
-      <div class="k-val" id="kpiTopCat">—</div>
-      <div class="k-sub" id="kpiTopCatSub">—</div>
-    </div>
-    <div class="kpi">
-      <div class="k-label"><span class="dot a"></span>TOP 客诉点</div>
-      <div class="k-val" id="kpiTopPt" style="font-size:19px;line-height:1.5">—</div>
-      <div class="k-sub" id="kpiTopPtSub">—</div>
-    </div>
-    <div class="kpi">
-      <div class="k-label"><span class="dot g"></span>平均退货率</div>
-      <div class="k-val" id="kpiRate">—</div>
-      <div class="k-sub" id="kpiRateSub">—</div>
-    </div>
-  </div>
-
   <div class="toolbar" id="toolbar">
     <div class="wrap">
       <div class="fld">
@@ -219,25 +182,25 @@ svg.chart text { font-family:inherit; }
   </section>
 
   <section class="card">
-    <h2><span class="idx">02</span>主要客诉点</h2>
+    <h2><span class="idx">02</span>退货趋势</h2>
+    <p class="muted">按日期的退货量趋势（随筛选联动）；上方可切换趋势维度：按型号 / 按颜色。</p>
+    <div class="dim-tabs" id="trendTabs"></div>
+    <div class="chart-box" id="chartBox"></div>
+    <div class="foot" id="trendFoot"></div>
+  </section>
+
+  <section class="card">
+    <h2><span class="idx">03</span>主要客诉点</h2>
     <p class="muted">一条留言可提取多个观点，按行数排序；<b>点击任意客诉点展开该点的买家留言原文与中文翻译</b>，<mark>黄色高亮</mark>处为该观点的原文依据片段。</p>
     <div id="ptBox"></div>
     <div class="foot" id="ptFoot"></div>
   </section>
 
   <section class="card">
-    <h2><span class="idx">03</span>分析维度</h2>
+    <h2><span class="idx">04</span>分析维度</h2>
     <p class="muted">切换维度查看不同切面的客诉结构（随上方型号/颜色筛选联动）。</p>
     <div class="dim-tabs" id="dimTabs"></div>
     <div id="dimBox"></div>
-  </section>
-
-  <section class="card">
-    <h2><span class="idx">04</span>退货趋势</h2>
-    <p class="muted">按日期的退货量趋势（随筛选联动）；上方可切换趋势维度：按型号 / 按颜色。</p>
-    <div class="dim-tabs" id="trendTabs"></div>
-    <div class="chart-box" id="chartBox"></div>
-    <div class="foot" id="trendFoot"></div>
   </section>
 
   <section class="card">
@@ -317,10 +280,6 @@ window.__DATA__ = __DATA_JSON__;
     if (!cats.length) h += '<tr><td colspan="4" class="empty">当前筛选条件下没有数据</td></tr>';
     h += '</table>';
     document.getElementById('catBox').innerHTML = h;
-    var top = cats[0];
-    var el = document.getElementById('kpiTopCat');
-    if (top) { el.textContent = top.cat; document.getElementById('kpiTopCatSub').textContent = top.n + ' 行 · ' + pct(top.n, total); }
-    else { el.textContent = '—'; document.getElementById('kpiTopCatSub').textContent = '—'; }
     document.getElementById('catFoot').innerHTML = '分母为当前筛选下的 ' + total + ' 行售后明细（全部 ' + D.rows.length + ' 行）。留言含具体观点的行按观点归属大类（多条观点取优先级最高者）；无留言或无具体观点的行按平台退货原因归类。';
   }
 
@@ -384,10 +343,6 @@ window.__DATA__ = __DATA_JSON__;
     if (!pts.length) h += '<tr><td colspan="6" class="empty">当前筛选条件下没有达到阈值的客诉点</td></tr>';
     h += '</table>';
     document.getElementById('ptBox').innerHTML = h;
-    var top = pts[0];
-    var el = document.getElementById('kpiTopPt');
-    if (top) { el.textContent = top.name; document.getElementById('kpiTopPtSub').textContent = top.n + ' 行 · ' + pct(top.n, total); }
-    else { el.textContent = '—'; document.getElementById('kpiTopPtSub').textContent = '—'; }
     document.getElementById('ptFoot').innerHTML = '有 ' + noPoint + ' 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表；共 ' + pts.length + ' 个客诉点达到最小行数阈值（' + (D.minPointRows || 2) + ' 行）。';
     // 事件委托
     var box = document.getElementById('ptBox');
@@ -649,24 +604,6 @@ window.__DATA__ = __DATA_JSON__;
     if (state.model !== 'all') active.push('型号 <b>' + esc(state.model) + '</b>');
     if (state.color !== 'all') active.push('颜色 <b>' + esc(state.color) + '</b>');
     st.innerHTML = active.length ? active.join(' &nbsp;·&nbsp; ') + ' &nbsp;|&nbsp; 共 <b>' + rs.length + '</b> / ' + D.rows.length + ' 行' : '共 <b>' + rs.length + '</b> 行（全部数据）';
-    // 接口
-    var rate = filterAvgRate(rs);
-    var kr = document.getElementById('kpiRate');
-    if (rate != null) { kr.textContent = rate.toFixed(1) + '%'; document.getElementById('kpiRateSub').textContent = '综合平均退货率（按当前筛选）'; }
-    else { kr.textContent = '—'; document.getElementById('kpiRateSub').textContent = '—'; }
-  }
-  function filterAvgRate(rs) {
-    if (!D.trend || !D.trend.items || !D.trend.items.length) return null;
-    if (state.model === 'all' && state.color === 'all') return D.overallRate;
-    var sel = {}, any = false;
-    for (var i = 0; i < D.rows.length; i++) { var r = D.rows[i]; if (match(r)) sel[r.asin] = 1; }
-    var vals = [];
-    for (var k = 0; k < D.trend.items.length; k++) {
-      var it = D.trend.items[k];
-      if (sel[it.asin]) { any = true; vals.push(it.rate || 0); }
-    }
-    if (!any) return null;
-    return vals.reduce(function (a, b) { return a + b; }, 0) / vals.length;
   }
 
   // 下拉选项
