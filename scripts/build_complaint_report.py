@@ -1,11 +1,11 @@
 # -*- coding: utf-8 -*-
-"""客诉分类报告生成器 v3（通读标注驱动）
+"""客诉分类报告生成器 v4（通读标注驱动，无编号体系）
 
-核心逻辑：逐条通读买家留言 → 人工标注（流畅翻译 + 细粒度观点编号）→
+核心逻辑：逐条通读买家留言 → 人工标注（流畅翻译 + "大类|观点名"细粒度观点）→
 客诉大类 / 主要客诉点 / 平台退货理由 三模块 HTML 报告 + 行级明细 Excel。
 
 用法：
-  1) 导出标注骨架（唯一留言清单，人工填写 zh 翻译与 pts 观点编号）：
+  1) 导出标注骨架（唯一留言清单，人工填写 zh 翻译与观点）：
      python build_complaint_report.py --corpus 语料.xlsx --export-annotations annotations.json
   2) 生成报告（标注完成后）：
      python build_complaint_report.py --corpus 语料.xlsx --annotations annotations.json \
@@ -13,10 +13,13 @@
 
 标注文件格式（JSON，键为留言原文）：
   {
-    "_catalog": {"X1": ["自定义观点名", "所属大类"], ...},   # 可选，扩展/覆盖内置观点目录
-    "留言原文A": ["流畅中文翻译", ["S1", "L1"]],
-    "留言原文B": ["...", []]                                  # pts 为空 = 无具体观点
+    "_meta": {"说明": "每条留言填写 [流畅中文翻译, [\"大类|观点名\", ...]]"},
+    "留言原文A": ["流畅中文翻译", ["铰链/结构|前屏边框细条断裂"]],
+    "留言原文B": ["...", []]                                  # 观点为空 = 无具体观点
   }
+
+观点名格式：`大类|观点名`（观点名自由命名，颗粒度 = 部位 + 症状）。
+不写大类的裸观点名会归入"未标注大类"。
 """
 import argparse, json, os, sys
 from collections import Counter, defaultdict
@@ -28,47 +31,8 @@ if hasattr(sys.stdout, 'reconfigure'):
 SKILL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TEMPLATE = os.path.join(SKILL_DIR, 'assets', 'complaint_template.html')
 
-# ---------- 内置观点目录：编号 → (客诉点名称, 所属大类) ----------
-DEFAULT_POINTS = {
- 'S1': ('支架/指环断裂', '铰链/结构'),
- 'S2': ('支架松动/撑不住', '铰链/结构'),
- 'S3': ('支架单薄/不耐用', '铰链/结构'),
- 'S4': ('支架卡滞/无法旋转/自动合上', '铰链/结构'),
- 'S5': ('支架凸出/背面不平整', '铰链/结构'),
- 'S6': ('支架与钱包/配件冲突', '铰链/结构'),
- 'S7': ('支架尺寸/位置设计不合理', '铰链/结构'),
- 'S8': ('不喜欢支架/指环设计', '铰链/结构'),
- 'C1': ('戴壳无线充电失效', '铰链/结构'),
- 'C2': ('磁吸吸力弱', '铰链/结构'),
- 'C3': ('车载/充电座充不了电', '铰链/结构'),
- 'C4': ('充电发热', '铰链/结构'),
- 'C5': ('MagSafe 兼容差', '铰链/结构'),
- 'F1': ('尺寸不符/装不上', '尺寸/厚重/贴合'),
- 'F2': ('机型版本错', '尺寸/厚重/贴合'),
- 'F3': ('与镜头膜/屏幕膜冲突', '屏幕保护膜'),
- 'F4': ('与手机功能不兼容', '尺寸/厚重/贴合'),
- 'F5': ('不兼容（泛化）', '尺寸/厚重/贴合'),
- 'L1': ('与图文描述不符', '外观/预期'),
- 'L2': ('颜色不符/不喜欢颜色', '外观/预期'),
- 'L3': ('与预期不符（泛化）', '外观/预期'),
- 'M1': ('偏软/塑料感/廉价材质', '品质/到货'),
- 'M2': ('厚重/笨重', '尺寸/厚重/贴合'),
- 'M3': ('太薄', '尺寸/厚重/贴合'),
- 'M4': ('滑手/握持不稳', '尺寸/厚重/贴合'),
- 'M5': ('材质/表面与预期不符', '外观/预期'),
- 'Q1': ('做工质量差', '品质/到货'),
- 'Q2': ('保护不足（摄像头/机身）', '品质/到货'),
- 'Q3': ('到货破损/有缺陷', '品质/到货'),
- 'Q4': ('屏幕膜缺失/破损/被揭起', '屏幕保护膜'),
- 'O1': ('改主意/不再需要', '订单/主观'),
- 'O2': ('订错商品/机型', '订单/主观'),
- 'O3': ('找到更低价/替代品', '订单/主观'),
- 'O4': ('配送延迟', '订单/主观'),
- 'O5': ('主观不喜欢（无具体原因）', '订单/主观'),
- 'O6': ('留言无效/未说明', '订单/主观'),
-}
 CAT_PRIORITY = ['铰链/结构', '屏幕保护膜', '尺寸/厚重/贴合', '品质/到货', '外观/预期', '订单/主观']
-INVALID_PTS = {'O6'}   # 视为“无具体观点”的编号
+NO_CAT = '未标注大类'
 
 # 平台退货原因代码 → 大类（留言无观点时的兜底归类）
 REASON_MAP = {
@@ -135,7 +99,7 @@ def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_
 
 def export_annotations(data, out_path):
     counter = Counter(d['note'] for d in data if d['note'])
-    skel = {'_catalog': {}, '_meta': {'说明': '每条留言填写 [流畅中文翻译, [观点编号...]]；观点编号见 references/v3-annotation-guide.md，可用 _catalog 扩展'}}
+    skel = {'_meta': {'说明': '每条留言填写 [流畅中文翻译, ["大类|观点名", ...]]；观点名自由命名，颗粒度=部位+症状，见 references/v4-classification-guide.md'}}
     for note, cnt in sorted(counter.items(), key=lambda x: -x[1]):
         skel[note] = ['', []]
     io = io_open(out_path, 'w', encoding='utf-8')
@@ -182,16 +146,34 @@ def main():
 
     # ---------- 加载标注 ----------
     ann_raw = json.loads(io_open(args.annotations, 'r', encoding='utf-8').read())
-    points = dict(DEFAULT_POINTS)
-    extra = ann_raw.get('_catalog') or {}
-    for k, v in extra.items():
-        points[k] = (v[0], v[1])
-    priority = CAT_PRIORITY + [c for c in dict.fromkeys(v[1] for v in points.values())
-                               if c not in CAT_PRIORITY]
     note_ann = {k: {'zh': v[0], 'pts': v[1]} for k, v in ann_raw.items()
                 if not k.startswith('_')}
 
+    def parse_pt(p):
+        """'大类|观点名|原文片段' → (观点名, 大类, 原文片段)；'大类|观点名' → (观点名, 大类, '')"""
+        parts = p.split('|')
+        if len(parts) >= 3:
+            return parts[1].strip(), parts[0].strip(), parts[2].strip()
+        if len(parts) == 2:
+            return parts[1].strip(), parts[0].strip(), ''
+        return p.strip(), NO_CAT, ''
+
     note_counter = Counter(d['note'] for d in data if d['note'])
+
+    def highlight_quote(en, name):
+        """在英文原文中高亮该点标注的原文引用片段（大小写不敏感，首次出现处）"""
+        a = note_ann.get(en)
+        if not a:
+            return en
+        for raw in a['pts']:
+            pn, _, quote = parse_pt(raw)
+            if pn == name and quote:
+                idx = en.lower().find(quote.lower())
+                if idx >= 0:
+                    return (en[:idx] + '<mark>' + en[idx:idx + len(quote)] + '</mark>'
+                            + en[idx + len(quote):])
+                return en + f' <mark>→ {quote}</mark>'
+        return en
     covered = sum(1 for n in note_counter if n in note_ann)
     print(f'标注覆盖: {covered}/{len(note_counter)} 条唯一留言')
     if covered < len(note_counter):
@@ -209,10 +191,11 @@ def main():
     detail = []
     for row in data:
         a = note_ann.get(row['note'])
-        pts = [p for p in (a['pts'] if a else []) if p in points]
+        pts = [parse_pt(p) for p in (a['pts'] if a else [])]
         if pts:
-            cats = {points[p][1] for p in pts}
-            cat = next((c for c in priority if c in cats), pts and points[pts[0]][1])
+            cats = {cat for _, cat, _ in pts}
+            cat = next((c for c in CAT_PRIORITY if c in cats),
+                       next((cat for _, cat, _ in pts), NO_CAT))
         elif row['reason'].startswith('Damaged due to DC/FC') or row['reason'] == 'DAMAGED_BY_FC':
             cat = '品质/到货'
         else:
@@ -230,9 +213,12 @@ def main():
 
     cat_table = sorted([(c, n, n / N) for c, n in cat_counter.items()], key=lambda t: -t[1])
     point_table = sorted(
-        [(p, points[p][0], points[p][1], len(rs), len(rs) / N) for p, rs in point_rows.items()],
+        [(p, p[0], p[1], len(rs), len(rs) / N) for p, rs in point_rows.items()],
         key=lambda t: -t[3])
-    no_point = sum(1 for pts in row_pts_map.values() if not [p for p in pts if p not in INVALID_PTS])
+    no_point = sum(1 for pts in row_pts_map.values() if not pts)
+    n_uncat = sum(1 for (name, cat, _q) in point_rows if cat == NO_CAT)
+    if n_uncat:
+        print(f'!! {n_uncat} 个观点未按"大类|观点名"格式书写，已归入[{NO_CAT}]')
 
     print('== 客诉大类 ==')
     for c, n, p in cat_table:
@@ -253,10 +239,18 @@ def main():
     pt_rows = ''
     for pi, (p, name, c1, n, pct) in enumerate([t for t in point_table if t[3] >= args.min_point_rows]):
         entries = sorted(point_evidence[p].items(), key=lambda kv: -kv[1])
-        items = ''.join(
-            f'<div class="ev"><div class="ev-en">{en}</div><div class="ev-zh">{note_ann[en]["zh"]}</div>'
-            + (f'<div class="ev-n">×{cnt}</div>' if cnt > 1 else '') + '</div>'
-            for en, cnt in entries)
+        items = ''
+        for en, cnt in entries:
+            ann = note_ann[en]
+            all_pts = [parse_pt(q) for q in ann['pts']]
+            badges = ''.join(
+                f'<span class="pt-badge{" cur" if pn == name else ""}">{pn}</span>'
+                for pn, _, _ in dict.fromkeys(all_pts))
+            hl = highlight_quote(en, name)
+            items += (
+                f'<div class="ev"><div class="ev-pts">{badges}</div>'
+                f'<div class="ev-en">{hl}</div><div class="ev-zh">{ann["zh"]}</div>'
+                + (f'<div class="ev-n">×{cnt}</div>' if cnt > 1 else '') + '</div>')
         pt_rows += (
             f'<tr class="pt-row" onclick="tg(\'d{pi}\',this)">'
             f'<td>{name}</td><td class="cat">{c1}</td><td class="num">{n}</td>'
@@ -308,10 +302,12 @@ def main():
     for p, name, c1, n, pct in point_table:
         o2.append([name, c1, n, pct])
     o3 = out.create_sheet('行级明细')
-    o3.append(['订单号', '售后日期', '售后类型', '平台退货原因', '客诉大类', '提取的观点', '买家留言原文', '留言翻译'])
+    o3.append(['订单号', '售后日期', '售后类型', '平台退货原因', '客诉大类', '提取的观点', '原文依据', '买家留言原文', '留言翻译'])
     for r in detail:
-        pts = '；'.join(points[p][0] for p in dict.fromkeys(row_pts_map[(r['order'], r['date'])]))
-        o3.append([r['order'], r['date'], r['type'], r['reason'], r['cat'], pts, r['note'], r['zh']])
+        rpts = dict.fromkeys(row_pts_map[(r['order'], r['date'])])
+        pts = '；'.join(p[0] for p in rpts)
+        quotes = '；'.join(p[2] for p in rpts if p[2])
+        o3.append([r['order'], r['date'], r['type'], r['reason'], r['cat'], pts, quotes, r['note'], r['zh']])
     xlsx_path = os.path.join(args.out_dir, f'{args.title}_明细.xlsx')
     out.save(xlsx_path)
     print('xlsx saved:', xlsx_path)
