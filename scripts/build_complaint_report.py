@@ -270,7 +270,7 @@ def main():
 
     tpl = io_open(TEMPLATE, 'r', encoding='utf-8').read()
     meta_parts = [args.product, args.source, f'统计区间 {args.period}' if args.period else '',
-                  type_breakdown + f'，共 {N} 行', '分类方式：逐条通读买家留言提取观点']
+                  type_breakdown + f'，共 {N} 行', '分类方式：识别买家退货留言提取差评点']
     html = (tpl.replace('__TITLE__', args.title)
                .replace('__META__', ' · '.join(m for m in meta_parts if m))
                .replace('__CAT_NOTE__',
