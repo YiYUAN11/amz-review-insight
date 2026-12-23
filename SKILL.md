@@ -23,7 +23,9 @@ HTML 报告内置模板 `assets/complaint_template.html`，由生成脚本渲染
 语料为售后/退货明细 xlsx，必需列：买家留言原文（或 customerComments）；
 可选列：订单号、售后时间/日期、售后类型（退货/换货）、售后原因/退货原因。
 数据可来自领星 MCP（如 `amazon_after_sales_order_list`、`asin360_fba_return_orders`，
-二者均含买家留言字段）、用户导出的买家之声表格等。
+二者均含买家留言字段）、钉钉群文件在线表格（dws sheet 分块读取）、用户导出的买家之声表格等。
+**标准取数流程与自检清单见 `references/data-sourcing.md`（取数前必读）**。
+语料支持 xlsx 与 CSV（v4.3 起）。
 
 ### 第 2 步 · 导出标注骨架
 
@@ -88,7 +90,15 @@ python scripts/build_complaint_report.py --corpus <语料.xlsx> \
 常用参数：`--type-filter`（默认"退货,换货"，留空=不过滤）、
 `--min-point-rows`（客诉点进表最小行数，默认 2）、
 `--meta`（型号/颜色 + 趋势数据，见上）、
-`--note-col/--reason-col/--type-col/--order-col/--date-col`（列名适配）。
+`--note-col/--reason-col/--type-col/--order-col/--date-col/--model-col/--color-col`（列名适配；
+脚本运行时会打印"表头列识别"清单——每列实际匹配到的表头名——**必须先核对再继续**；
+型号列自动尝试"型号/手机型号/机型"等别名，找不到时打印警告并回退 meta.variants）。
+meta 校验（v4.3）：`run.items[].daily` 必须是与 `run.dates` 一一对齐的**数组**；
+传字典会自动按 dates 转换并打印警告，长度不一致或类型非法直接报错退出；
+趋势数据总量必须与语料行数对得上（脚本打印校验结果，务必核对）。
+可选 `run.items[].sales`（与 dates 对齐的销量数组）：提供后趋势图出现"按退货率"维度
+（退货量/销量加权），无销量时不显示该按钮。
+其他交互：客诉点搜索框、趋势"按月聚合"、工具栏"导出筛选明细"（CSV）、曲线显示/隐藏开关。
 
 ### 第 5 步 · 质量门禁（生成后核对）
 

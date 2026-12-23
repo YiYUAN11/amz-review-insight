@@ -63,11 +63,16 @@ PLAT_LABEL = {   # 平台退货理由归并显示
 }
 
 
-def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_filter):
-    wb = load_workbook(path, read_only=True)
-    ws = wb.active
-    rows = list(ws.iter_rows(values_only=True))
-    wb.close()
+def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_filter, model_col='型号', color_col='颜色'):
+    if str(path).lower().endswith('.csv'):
+        import csv as _csv
+        with open(path, 'r', encoding='utf-8-sig', newline='') as f:
+            rows = [tuple(r) for r in _csv.reader(f)]
+    else:
+        wb = load_workbook(path, read_only=True)
+        ws = wb.active
+        rows = list(ws.iter_rows(values_only=True))
+        wb.close()
     hdr = list(rows[0])
     low = {str(h).strip().lower(): h for h in hdr if h}
     def col(name, aliases):
@@ -81,11 +86,19 @@ def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_
     h_order = col(order_col, ['订单号', 'amazonorderid', 'orderid'])
     h_date = col(date_col, ['售后时间', '退货日期', '售后日期', 'date'])
     h_asin = col('asin', ['asins', '子asin'])
-    h_model = col('型号', ['model', '机型', '适配型号'])
-    h_color = col('颜色', ['color', 'color_name', '颜色名'])
+    h_model = col(model_col, ['型号', '手机型号', '机型', '适配型号', 'model'])
+    h_color = col(color_col, ['颜色', 'color_name', '颜色名', 'color'])
     missing = [n for n, h in [('留言', h_note)] if h is None]
     if missing:
         raise SystemExit(f'语料缺少必需列: {missing}；实际表头: {hdr}')
+    # 表头识别结果打印（供调用者核对，防止静默错列）
+    print('== 表头列识别 ==')
+    for label, h in [('买家留言', h_note), ('售后原因', h_reason), ('售后类型', h_type),
+                     ('订单号', h_order), ('日期', h_date), ('ASIN', h_asin),
+                     ('型号', h_model), ('颜色', h_color)]:
+        print(f'  {label}: {h if h else "（未找到，留空）"}')
+    if h_model is None or h_color is None:
+        print('  ⚠️ 型号/颜色列未在表头中识别到，将回退用 meta.variants 按 ASIN 映射（可用 --model-col/--color-col 显式指定）')
     data = []
     for r in rows[1:]:
         if h_type is not None and type_filter and str(r[hdr.index(h_type)] or '').strip() not in type_filter:
@@ -100,6 +113,14 @@ def read_corpus(path, note_col, reason_col, type_col, order_col, date_col, type_
             'model': str(r[hdr.index(h_model)] or '').strip() if h_model else '',
             'color': str(r[hdr.index(h_color)] or '').strip() if h_color else '',
         })
+    # 语料概况（取数自检：确认数据完整、留言列非空）
+    dates_all = sorted(d['date'] for d in data if d['date'])
+    n_note = sum(1 for d in data if d['note'])
+    print('== 语料概况 ==')
+    print(f'  行数: {len(data)}｜日期范围: {dates_all[0] if dates_all else "?"} ~ {dates_all[-1] if dates_all else "?"}'
+          f'｜有留言行: {n_note}（{n_note/len(data):.0%}）｜唯一留言: {len(set(d["note"] for d in data if d["note"]))}')
+    if n_note == 0:
+        raise SystemExit('语料中没有任何买家留言——请检查列名是否读对、或确认数据源确实包含留言列')
     return data
 
 
@@ -137,12 +158,35 @@ def load_meta(meta_path):
         if a and not variants.get(a) and it.get('color'):
             variants[a] = it['color']
     out_items = []
+    dates = run.get('dates') or []
+    def _align(val, name, a):
+        """把 daily/sales 字段统一为与 dates 对齐的数组；字典自动转换，长度/类型非法报错"""
+        if isinstance(val, dict):
+            if not dates:
+                raise SystemExit(f'meta 校验失败: item {a} 的 {name} 是字典但 run.dates 为空，无法对齐；请提供 dates 或改为数组')
+            val = [val.get(d, 0) for d in dates]
+            print(f'  ⚠️ meta 修复: item {a} 的 {name} 是字典，已按 dates 自动转换为长度 {len(val)} 的数组（建议直接生成数组格式）')
+        elif not isinstance(val, list):
+            raise SystemExit(f'meta 校验失败: item {a} 的 {name} 类型为 {type(val).__name__}，必须是数组（与 dates 一一对齐）')
+        if dates and len(val) != len(dates):
+            raise SystemExit(f'meta 校验失败: item {a} 的 {name} 长度 {len(val)} 与 dates 长度 {len(dates)} 不一致，趋势图将错位；请重新对齐生成')
+        return val
     for it in items:
         a = it.get('asin')
         v = variants.get(a, '') or it.get('color', '')
         c, m = _split_variant(v)
+        daily = _align(it.get('daily') or [], 'daily', a)
+        sales = _align(it.get('sales') or [], 'sales', a) if it.get('sales') else []
         out_items.append({'asin': a, 'color': c, 'model': m,
-                          'daily': it.get('daily') or [], 'rate': it.get('avgRate') or 0})
+                          'daily': daily, 'sales': sales, 'rate': it.get('avgRate') or 0})
+    if dates and items:
+        print(f'meta 趋势校验通过: {len(dates)} 天 × {len(items)} 个 ASIN，daily 合计 '
+              f'{sum(sum(it["daily"]) for it in out_items)}'
+              + (f'，{sum(1 for it in out_items if it["sales"])} 个 ASIN 附带销量（趋势图可切换退货率）'
+                 if any(it["sales"] for it in out_items) else ''))
+    if dates and items:
+        print(f'meta 趋势校验通过: {len(dates)} 天 × {len(items)} 个 ASIN，daily 合计 '
+              f'{sum(sum(it["daily"]) for it in out_items)}')
     return {'variants': variants,
             'run': {'dates': run.get('dates') or [], 'items': out_items,
                     'window': run.get('window', ''), 'days': run.get('days', 0)}}
@@ -157,6 +201,21 @@ def export_annotations(data, out_path):
     json.dump(skel, io, ensure_ascii=False, indent=1)
     io.close()
     print(f'标注骨架已导出: {out_path}（{len(counter)} 条唯一留言）')
+    # 侧车清单：按留言首段预聚类，方便逐组通读标注
+    groups = defaultdict(list)
+    for note, cnt in sorted(counter.items(), key=lambda x: -x[1]):
+        first = note.split('|')[0].strip() or '(无首段)'
+        groups[first].append((note, cnt))
+    side = out_path.rsplit('.', 1)[0] + '_分组清单.txt'
+    with io_open(side, 'w', encoding='utf-8') as f:
+        f.write(f'标注分组清单（共 {len(counter)} 条唯一留言，{len(groups)} 组，按首段聚类）\n')
+        f.write(f'标注进度可在生成报告时自动打印；建议每组通读后回填 annotations.json\n\n')
+        for first, arr in sorted(groups.items(), key=lambda x: -sum(c for _, c in x[1])):
+            f.write(f'== [{first}]（{len(arr)} 条 / 共 {sum(c for _, c in arr[1:])+arr[0][1]} 行）==\n')
+            for note, cnt in arr:
+                f.write(f'  x{cnt} {note[:120]}\n')
+            f.write('\n')
+    print(f'分组清单已导出: {side}（{len(groups)} 组）')
 
 
 def io_open(path, mode, encoding):
@@ -178,6 +237,8 @@ def main():
     ap.add_argument('--type-col', default='售后类型')
     ap.add_argument('--order-col', default='订单号')
     ap.add_argument('--date-col', default='售后时间')
+    ap.add_argument('--model-col', default='型号', help='型号列名（自动尝试：型号/手机型号/机型等别名）')
+    ap.add_argument('--color-col', default='颜色', help='颜色列名（自动尝试：颜色/颜色名/color 等别名）')
     ap.add_argument('--type-filter', default='退货,换货', help='纳入分析的售后类型，逗号分隔；留空=不过滤')
     ap.add_argument('--min-point-rows', type=int, default=2, help='客诉点进 HTML 表格的最小行数')
     ap.add_argument('--meta', help='可选：型号/颜色映射与退货趋势元数据 json（含 variants + run）；语料无 型号/颜色 列时从 ASIN 映射；趋势图数据来自 monitor-run')
@@ -185,7 +246,8 @@ def main():
 
     data = read_corpus(args.corpus, args.note_col, args.reason_col, args.type_col,
                        args.order_col, args.date_col,
-                       [t.strip() for t in args.type_filter.split(',') if t.strip()] or None)
+                       [t.strip() for t in args.type_filter.split(',') if t.strip()] or None,
+                       args.model_col, args.color_col)
     N = len(data)
     print('纳入分析行数:', N)
 
@@ -196,10 +258,22 @@ def main():
     if not args.annotations:
         raise SystemExit('请先 --export-annotations 导出骨架，人工通读标注后再用 --annotations 生成报告')
 
-    # ---------- 加载标注 ----------
-    ann_raw = json.loads(io_open(args.annotations, 'r', encoding='utf-8').read())
+    # ---------- 加载标注（支持逗号分隔多个文件，分批标注后合并） ----------
+    ann_raw = {}
+    ann_files = [p.strip() for p in str(args.annotations).split(',') if p.strip()]
+    for af in ann_files:
+        part = json.loads(io_open(af, 'r', encoding='utf-8').read())
+        overlap = set(part) & set(ann_raw)
+        if overlap:
+            print(f'!! {af} 与先前文件有 {len(overlap)} 条重复标注，以后者为准')
+        ann_raw.update(part)
     note_ann = {k: {'zh': v[0], 'pts': v[1]} for k, v in ann_raw.items()
                 if not k.startswith('_')}
+    # 标注进度统计
+    n_zh = sum(1 for a in note_ann.values() if a['zh'])
+    n_pts = sum(1 for a in note_ann.values() if a['pts'])
+    n_empty = sum(1 for a in note_ann.values() if not a['zh'] and not a['pts'])
+    print(f'标注进度: 翻译已填 {n_zh}/{len(note_ann)}｜含观点 {n_pts}｜完全空白 {n_empty}')
 
     def parse_pt(p):
         """'大类|观点名|原文片段' → (观点名, 大类, 原文片段)；'大类|观点名' → (观点名, 大类, '')"""
@@ -230,6 +304,7 @@ def main():
     type_breakdown = ' + '.join(f'{t} {sum(1 for d in data if d["type"]==t)} 行'
                                 for t in dict.fromkeys(d['type'] for d in data) if t)
     cat_counter = Counter()
+    unmapped_reasons = Counter()
     point_rows = defaultdict(set)
     point_evidence = defaultdict(lambda: defaultdict(int))
     detail = []
@@ -244,6 +319,8 @@ def main():
             cat = '品质/到货'
         else:
             cat = REASON_MAP.get(row['reason'], '订单/主观')
+            if row['reason'] and row['reason'] not in REASON_MAP:
+                unmapped_reasons[row['reason']] += 1
         row['cat'] = cat
         row['zh'] = a['zh'] if a else ''
         row['pts'] = pts  # 逐行保存观点，避免 (订单,日期) 重复键互相覆盖
@@ -270,6 +347,10 @@ def main():
         print(f'!! {n_uncat} 个观点未按"大类|观点名"格式书写，已归入[{NO_CAT}]')
 
     print('== 客诉大类 ==')
+    if unmapped_reasons:
+        top_unmapped = unmapped_reasons.most_common(8)
+        print(f'!! {sum(unmapped_reasons.values())} 行使用了未收录的平台原因码（已按订单/主观兜底），'
+              f'建议核对: ' + ', '.join(f'{k}({v})' for k, v in top_unmapped))
     for c, n, p in cat_table:
         print(f'{c}: {n} 行 ({p:.1%})')
     print('== 主要客诉点 ==')
@@ -287,7 +368,7 @@ def main():
         pts = [list(p) for p in dict.fromkeys(r.get('pts') or [])]
         data_rows.append({
             'asin': r['asin'], 'm': r['model'], 'c': r['color'], 'd': r['date'],
-            'cat': r['cat'], 'rsn': r['reason'], 'o': r['order'],
+            'cat': r['cat'], 'rsn': r['reason'], 'o': r['order'], 't': r['type'],
             'note': r['note'], 'pts': pts,
         })
     used_notes = {r['note'] for r in detail if r['note']}
@@ -348,6 +429,19 @@ def main():
         quotes = '；'.join(p[2] for p in rpts if p[2])
         o3.append([r['order'], r['date'], r['type'], r['model'], r['color'], r['reason'], r['cat'], pts, quotes, r['note'], r['zh']])
     xlsx_path = os.path.join(args.out_dir, f'{args.title}_明细.xlsx')
+    # 基础排版：冻结首行、自动筛选、常用列宽
+    widths = {'行级明细': [16, 12, 9, 13, 9, 22, 12, 30, 26, 42, 34]}
+    for ws in (o1, o2, o3):
+        ws.freeze_panes = 'A2'
+        ws.auto_filter.ref = ws.dimensions
+    for name, ws_cols in widths.items():
+        ws = out[name]
+        for i, w in enumerate(ws_cols, 1):
+            ws.column_dimensions[ws.cell(1, i).column_letter].width = w
+    for i, w in enumerate([16, 9, 9], 1):
+        o1.column_dimensions[o1.cell(1, i).column_letter].width = w
+    for i, w in enumerate([30, 14, 9, 9], 1):
+        o2.column_dimensions[o2.cell(1, i).column_letter].width = w
     out.save(xlsx_path)
     print('xlsx saved:', xlsx_path)
 

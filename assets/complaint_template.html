@@ -170,6 +170,7 @@ svg.chart text { font-family:inherit; }
         <select id="fColor"><option value="all">全部颜色</option></select>
       </div>
       <button class="btn-reset" id="btnReset" type="button">重置筛选</button>
+      <button class="btn-reset" id="btnExport" type="button" title="导出当前筛选下的行级明细为CSV">导出筛选明细</button>
       <div class="filter-state" id="filterState"></div>
     </div>
   </div>
@@ -191,7 +192,8 @@ svg.chart text { font-family:inherit; }
 
   <section class="card">
     <h2><span class="idx">03</span>主要客诉点</h2>
-    <p class="muted">一条留言可提取多个观点，按行数排序；<b>点击任意客诉点展开该点的买家留言原文与中文翻译</b>，<mark>黄色高亮</mark>处为该观点的原文依据片段。</p>
+    <p class="muted">一条留言可提取多个观点，按行数排序；<b>点击任意客诉点展开该点的买家留言原文与中文翻译</b>，<mark>黄色高亮</mark>处为该观点的原文依据片段。支持关键词搜索。</p>
+    <div style="margin:8px 0"><input id="ptSearch" placeholder="搜索客诉点或大类关键词…" style="padding:6px 10px;border:1px solid #d5dbe8;border-radius:8px;width:300px;font-size:13px;box-sizing:border-box"></div>
     <div id="ptBox"></div>
     <div class="foot" id="ptFoot"></div>
   </section>
@@ -218,7 +220,9 @@ window.__DATA__ = __DATA_JSON__;
 <script>
 (function () {
   var D = window.__DATA__;
-  var state = { model: 'all', color: 'all', dim: 'model', trendDim: 'model' };
+  var state = { model: 'all', color: 'all', dim: 'model', trendDim: 'model', ptQuery: '', trendAgg: 'day', trendRate: false };
+  var colorOv = {};
+  var lineOff = {};
   var COLORS = ['#2f6fed', '#f59e0b', '#0e9f6e', '#8b5cf6', '#e5484d', '#06a6c9', '#d97706', '#64748b', '#ec4899', '#84cc16'];
 
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
@@ -319,7 +323,9 @@ window.__DATA__ = __DATA_JSON__;
   var ptIndex = 0;
   function renderPoints(rs) {
     var total = rs.length;
+    var q = (state.ptQuery || '').trim().toLowerCase();
     var pts = ptAgg(rs).filter(function (p) { return p.n >= (D.minPointRows || 2); });
+    if (q) pts = pts.filter(function (p) { return (p.name + ' ' + p.cat).toLowerCase().indexOf(q) >= 0; });
     var noPoint = 0;
     for (var i = 0; i < rs.length; i++) if (!rs[i].pts || !rs[i].pts.length) noPoint++;
     var h = '<table><tr><th>客诉点</th><th>大类</th><th style="text-align:right">行数</th><th style="text-align:right">占比</th><th></th><th></th></tr>';
@@ -343,7 +349,7 @@ window.__DATA__ = __DATA_JSON__;
     if (!pts.length) h += '<tr><td colspan="6" class="empty">当前筛选条件下没有达到阈值的客诉点</td></tr>';
     h += '</table>';
     document.getElementById('ptBox').innerHTML = h;
-    document.getElementById('ptFoot').innerHTML = '有 ' + noPoint + ' 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表；共 ' + pts.length + ' 个客诉点达到最小行数阈值（' + (D.minPointRows || 2) + ' 行）。';
+    document.getElementById('ptFoot').innerHTML = (q ? '已按“' + esc(state.ptQuery) + '”过滤，命中 ' + pts.length + ' 个点；' : '') + '有 ' + noPoint + ' 行无具体观点（纯平台理由、改主意类或留言无效），未列入上表；共 ' + pts.length + ' 个客诉点达到最小行数阈值（' + (D.minPointRows || 2) + ' 行）。';
     // 事件委托
     var box = document.getElementById('ptBox');
     box.onclick = function (ev) {
@@ -442,20 +448,26 @@ window.__DATA__ = __DATA_JSON__;
     return out;
   }
   function renderTrend(rs, filtered) {
-    var dates = D.trend.dates || [];
+    var datesRaw = D.trend.dates || [];
     var items = D.trend.items || [];
+    var hasSales = items.some(function (it) { return it.sales && it.sales.length; });
+    var rateMode = state.trendRate && hasSales;
     var tabHtml = '<button class="dim-tab' + (state.trendDim === 'model' ? ' on' : '') + '" data-td="model">按型号</button>' +
-                  '<button class="dim-tab' + (state.trendDim === 'color' ? ' on' : '') + '" data-td="color">按颜色</button>';
+                  '<button class="dim-tab' + (state.trendDim === 'color' ? ' on' : '') + '" data-td="color">按颜色</button>' +
+                  (hasSales ? '<button class="dim-tab' + (state.trendRate ? ' on' : '') + '" data-tr="1">按退货率</button>' : '') +
+                  '<button class="dim-tab' + (state.trendAgg === 'month' ? ' on' : '') + '" data-tag="1">按月聚合</button>';
     var tt = document.getElementById('trendTabs');
     tt.innerHTML = tabHtml;
     tt.onclick = function (ev) {
       var b = ev.target.closest ? ev.target.closest('.dim-tab') : null;
       if (!b) return;
+      if (b.getAttribute('data-tr')) { if (hasSales) state.trendRate = !state.trendRate; renderTrend(rs, filtered); return; }
+      if (b.getAttribute('data-tag')) { state.trendAgg = state.trendAgg === 'month' ? 'day' : 'month'; renderTrend(rs, filtered); return; }
       state.trendDim = b.getAttribute('data-td');
       renderTrend(rs, filtered);
     };
     var box = document.getElementById('chartBox');
-    if (!dates.length || !items.length) {
+    if (!datesRaw.length || !items.length) {
       box.innerHTML = '<div class="empty">本次运行未附带趋势数据（monitor-run 缺失）。</div>';
       document.getElementById('trendFoot').innerHTML = '';
       return;
@@ -470,33 +482,73 @@ window.__DATA__ = __DATA_JSON__;
     }
     var onlySel = Object.keys(sel).length > 0 || state.model !== 'all' || state.color !== 'all';
     var filtFull = function (it) { return onlySel ? !!sel[it.asin] : true; };
-    var baseTotals = sumDaily(items, dates, filtFull);
+    // 日期聚合（按天 / 按月）
+    var dates = [], aggIdx = [];
+    if (state.trendAgg === 'month') {
+      var seen = {};
+      datesRaw.forEach(function (d) {
+        var k = d.slice(0, 7);
+        if (!seen[k]) { seen[k] = 1; dates.push(k); }
+        aggIdx.push(dates.indexOf(k));
+      });
+    } else {
+      dates = datesRaw.slice();
+      datesRaw.forEach(function (d, i) { aggIdx.push(i); });
+    }
+    var nA = dates.length;
+    var aggSeries = function (arr) {
+      var out = [];
+      for (var j = 0; j < nA; j++) out.push(0);
+      for (var i2 = 0; i2 < datesRaw.length; i2++) out[aggIdx[i2]] += (arr && arr[i2]) || 0;
+      return out;
+    };
+    var rawDaily = sumDaily(items, datesRaw, filtFull);
+    var rawSales = hasSales ? sumDaily(items.map(function (it) { return { daily: it.sales || [] }; }), datesRaw, filtFull) : [];
+    var aggDaily = aggSeries(rawDaily), aggSales = aggSeries(rawSales);
+    var baseTotals;
+    if (rateMode) {
+      baseTotals = aggDaily.map(function (v, i) { return aggSales[i] > 0 ? v / aggSales[i] * 100 : 0; });
+    } else {
+      baseTotals = aggDaily;
+    }
     var baseFiltered = rs.length > 0;
 
     // 维度分组
-    var groups = {};
+    var groups = {}, gSums = {};
     for (var k = 0; k < items.length; k++) {
       var it = items[k];
       if (!filtFull(it)) continue;
-      var g = state.trendDim === 'model' ? it.model : it.color;
-      if (!groups[g]) groups[g] = [];
-      for (var j = 0; j < dates.length; j++) groups[g][j] = (groups[g][j] || 0) + ((it.daily || [])[j] || 0);
+      var g = state.trendDim === 'model' ? (it.model || '(未指定)') : (it.color || '(未指定)');
+      if (!groups[g]) { groups[g] = []; gSums[g] = []; }
+      var dAgg = aggSeries(it.daily || []);
+      var sAgg = it.sales && it.sales.length ? aggSeries(it.sales) : null;
+      for (var j2 = 0; j2 < nA; j2++) {
+        if (rateMode && sAgg) {
+          if ((sAgg[j2] || 0) > 0) { groups[g][j2] = (groups[g][j2] || 0) + (dAgg[j2] || 0); gSums[g][j2] = (gSums[g][j2] || 0) + (sAgg[j2] || 0); }
+        } else {
+          groups[g][j2] = (groups[g][j2] || 0) + (dAgg[j2] || 0);
+        }
+      }
     }
-    var gkeys = Object.keys(groups).sort(function (a, b) {
-      var sa = groups[a].reduce(function (x, y) { return x + y; }, 0), sb = groups[b].reduce(function (x, y) { return x + y; }, 0);
-      return sb - sa;
-    });
+    if (rateMode) {
+      Object.keys(groups).forEach(function (g) {
+        for (var j3 = 0; j3 < nA; j3++) groups[g][j3] = gSums[g][j3] > 0 ? groups[g][j3] / gSums[g][j3] * 100 : 0;
+      });
+    }
+    var score = function (arr) { return arr.reduce(function (x, y) { return x + y; }, 0) / (rateMode ? nA : 1); };
+    var gkeys = Object.keys(groups).sort(function (a, b) { return score(groups[b]) - score(groups[a]); });
     // 太多分组时只画前 6 个 + 其他
     var MAXG = 6;
-    var shown = gkeys.slice(0, MAXG);
-    var lines = shown.map(function (g, idx) { return { name: g, vals: groups[g], color: COLORS[idx % COLORS.length] }; });
-    if (gkeys.length > MAXG) {
+    var visKeys = gkeys.filter(function (g) { return !lineOff[g]; });
+    var shown = visKeys.slice(0, MAXG);
+    var lines = shown.map(function (g, idx) { return { name: g, vals: groups[g], color: colorOv[g] || COLORS[idx % COLORS.length] }; });
+    if (visKeys.length > MAXG) {
       var other = dates.map(function () { return 0; });
-      for (var oi = MAXG; oi < gkeys.length; oi++) {
-        var arr = groups[gkeys[oi]];
+      for (var oi = MAXG; oi < visKeys.length; oi++) {
+        var arr = groups[visKeys[oi]];
         for (var oj = 0; oj < dates.length; oj++) other[oj] += arr[oj] || 0;
       }
-      lines.push({ name: '其他（' + (gkeys.length - MAXG) + ' 组）', vals: other, color: '#94a3b8' });
+      lines.push({ name: '其他（' + (visKeys.length - MAXG) + ' 组）', vals: other, color: colorOv['其他'] || '#94a3b8' });
     }
 
     // 图尺寸
@@ -512,11 +564,12 @@ window.__DATA__ = __DATA_JSON__;
     var svg = '<svg class="chart" viewBox="0 0 ' + W + ' ' + H + '" preserveAspectRatio="xMidYMid meet">';
     // 网格线 + y 轴刻度
     var ticks = 5;
+    var fmtV = function (v) { return rateMode ? (+v).toFixed(1) : Math.round(v); };
     for (var t = 0; t <= ticks; t++) {
       var tv = maxV * t / ticks;
       var ty = yScale(tv);
       svg += '<line x1="' + padL + '" y1="' + ty + '" x2="' + (W - padR) + '" y2="' + ty + '" stroke="rgba(120,130,160,.16)" stroke-width="1"/>';
-      svg += '<text x="' + (padL - 8) + '" y="' + (ty + 4) + '" text-anchor="end" font-size="11" fill="#939bb0">' + Math.round(tv) + '</text>';
+      svg += '<text x="' + (padL - 8) + '" y="' + (ty + 4) + '" text-anchor="end" font-size="11" fill="#939bb0">' + fmtV(tv) + '</text>';
     }
     // x 轴标签（每隔 n 个）
     var every = Math.ceil(dates.length / 10);
@@ -535,19 +588,32 @@ window.__DATA__ = __DATA_JSON__;
       for (var vi2 = 0; vi2 < dates.length; vi2++) pts.push(xScale(vi2).toFixed(1) + ',' + yScale(ln.vals[vi2] || 0).toFixed(1));
       svg += '<polyline points="' + pts.join(' ') + '" fill="none" stroke="' + ln.color + '" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>';
       for (var vi3 = 0; vi3 < dates.length; vi3++) {
-        svg += '<circle cx="' + xScale(vi3).toFixed(1) + '" cy="' + yScale(ln.vals[vi3] || 0).toFixed(1) + '" r="2.4" fill="' + ln.color + '"><title>' + esc(ln.name) + ' · ' + dates[vi3] + '：' + (ln.vals[vi3] || 0) + ' 件</title></circle>';
+        svg += '<circle cx="' + xScale(vi3).toFixed(1) + '" cy="' + yScale(ln.vals[vi3] || 0).toFixed(1) + '" r="2.4" fill="' + ln.color + '"><title>' + esc(ln.name) + ' · ' + dates[vi3] + '：' + (rateMode ? (ln.vals[vi3] || 0).toFixed(1) + '%' : (ln.vals[vi3] || 0) + ' 件') + '</title></circle>';
       }
     }
     svg += '</svg>';
 
-    var legend = '<div class="chart-legend"><span><i class="sw" style="background:rgba(47,111,237,.25)"></i>每日退货总量（合计 ' + baseTotals.reduce(function (a, b) { return a + b; }, 0) + ' 件）</span>';
+    var legend = '<div class="chart-legend"><span><i class="sw" style="background:rgba(47,111,237,.25)"></i>' + (rateMode ? '整体退货率（加权平均 ' + (baseTotals.reduce(function (a, b) { return a + b; }, 0) / nA).toFixed(1) + '%）' : '每日退货总量（合计 ' + baseTotals.reduce(function (a, b) { return a + b; }, 0) + ' 件）') + '</span>';
     for (var lj = 0; lj < lines.length; lj++) {
       var tot = lines[lj].vals.reduce(function (a, b) { return a + b; }, 0);
-      legend += '<span><i class="sw" style="background:' + lines[lj].color + '"></i>' + esc(lines[lj].name) + '（' + tot + '）</span>';
+      var totTxt = rateMode ? '均 ' + (tot / nA).toFixed(1) + '%' : tot;
+      legend += '<span><input type="checkbox" class="linechk" data-ci="' + lj + '" checked title="勾选显示/取消隐藏该曲线" style="cursor:pointer;vertical-align:middle;margin:0 3px 0 0"><i class="sw" style="background:' + lines[lj].color + '"></i>' + esc(lines[lj].name) + '（' + totTxt + '）</span>';
     }
     legend += '</div>';
 
     box.innerHTML = legend + svg;
+
+    var chks = box.querySelectorAll('.linechk');
+    for (var pc = 0; pc < chks.length; pc++) {
+      chks[pc].onchange = function () {
+        var ci = parseInt(this.getAttribute('data-ci'), 10);
+        if (lines[ci]) {
+          if (this.checked) delete lineOff[lines[ci].name];
+          else lineOff[lines[ci].name] = 1;
+          renderTrend(rs, filtered);
+        }
+      };
+    }
 
     // 趋势摘要
     var totalVol = baseTotals.reduce(function (a, b) { return a + b; }, 0);
@@ -559,8 +625,9 @@ window.__DATA__ = __DATA_JSON__;
     var delta = firstHalf ? Math.abs((secondHalf - firstHalf) / firstHalf * 100).toFixed(1) : '0';
     var peak = 0, peakI = 0;
     for (var pi = 0; pi < baseTotals.length; pi++) if (baseTotals[pi] > peak) { peak = baseTotals[pi]; peakI = pi; }
-    document.getElementById('trendFoot').innerHTML = '趋势区间 ' + dates[0] + ' ~ ' + dates[dates.length - 1] + '（' + days + ' 天）｜合计退货 ' + totalVol + ' 件，留言 ' + commentRows + ' 行｜' +
-      '前半段 ' + firstHalf + ' 件 → 后半段 ' + secondHalf + ' 件（' + dir + ' ' + delta + '%）｜峰值 ' + dates[peakI] + '（' + peak + ' 件）' +
+    var unit = rateMode ? '%' : ' 件';
+    document.getElementById('trendFoot').innerHTML = '趋势区间 ' + dates[0] + ' ~ ' + dates[dates.length - 1] + (rateMode ? '（退货率模式' : '（' + days + ' 天）｜合计退货 ' + totalVol + ' 件，留言 ' + commentRows + ' 行') + '｜' +
+      '前半段 ' + firstHalf.toFixed(rateMode ? 1 : 0) + unit + ' → 后半段 ' + secondHalf.toFixed(rateMode ? 1 : 0) + unit + '（' + dir + ' ' + delta + '%）｜峰值 ' + dates[peakI] + '（' + (rateMode ? peak.toFixed(1) + '%' : peak + ' 件') + '）' +
       (filtered ? '｜当前筛选：' + [state.model !== 'all' ? state.model : '', state.color !== 'all' ? state.color : ''].filter(Boolean).join(' / ') : '');
   }
 
@@ -619,6 +686,25 @@ window.__DATA__ = __DATA_JSON__;
     document.getElementById('btnReset').onclick = function () {
       state.model = 'all'; state.color = 'all'; sm.value = 'all'; sc.value = 'all'; renderAll();
     };
+    document.getElementById('btnExport').onclick = function () {
+      var rs2 = rows();
+      var head = ['订单号', '售后日期', '售后类型', '型号', '颜色', '平台退货原因', '客诉大类', '提取的观点', '买家留言原文', '留言翻译'];
+      var outLines = [head.join(',')];
+      rs2.forEach(function (r) {
+        var a = D.ann[r.note] || {};
+        var cells = [r.o, r.d, r.t || '', r.m, r.c, r.rsn, r.cat, (r.pts || []).map(function (p) { return p[0]; }).join('；'), r.note, a.zh || ''];
+        outLines.push(cells.map(function (c) { return '"' + String(c == null ? '' : c).replace(/"/g, '""') + '"'; }).join(','));
+      });
+      var blob = new Blob(['\ufeff' + outLines.join('\n')], { type: 'text/csv;charset=utf-8' });
+      var a2 = document.createElement('a');
+      a2.href = URL.createObjectURL(blob);
+      a2.download = '退货明细_筛选导出.csv';
+      a2.click();
+      URL.revokeObjectURL(a2.href);
+    };
+
+    var psInput = document.getElementById('ptSearch');
+    if (psInput) psInput.oninput = function () { state.ptQuery = this.value; renderPoints(rows()); };
   }
 
   function bindSticky() {
